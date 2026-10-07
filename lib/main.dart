@@ -16,7 +16,7 @@ import 'features/auth/rooms/superuser_shell.dart';
 import 'features/auth/rooms/admin_shell.dart';
 import 'features/auth/rooms/salesman_shell.dart';
 
-const bool PATEN_AKTIF = true; 
+const bool PATEN_AKTIF = false; 
 const int BATAS_JAM_TRIAL = 48;
 
 void main() {
