@@ -26,7 +26,7 @@ class PayablesDashboardPage extends ConsumerWidget {
           final countOver7 = s['countOverdue7'] ?? 0;
 
           // 1B: Hitung Aging dari summary jika ada, kalau tidak fallback 0
-          final aging = s['aging'] as Map<String,double>? ?? {'0-7':0,'8-30':0,'31-60':0,'>60':0};
+          final aging = s['aging'] as Map<String,double>? ?? {'belum_jt':0.0,'telat_30':0.0,'telat_45':0.0,'telat_60':0.0,'telat_90':0.0,'telat_90plus':0.0};
 
           return ListView(
             children: [
@@ -45,12 +45,14 @@ class PayablesDashboardPage extends ConsumerWidget {
               ])),
               // 1B AGING MANUAL
               Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Aging Hutang (1B)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                const Text('Aging Hutang (hari telat dari jatuh tempo)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                 const SizedBox(height: 6),
-                _agingRow('0-7 Hari Aman', aging['0-7']??0, Colors.green),
-                _agingRow('8-30 Hari Due Soon', aging['8-30']??0, Colors.orange),
-                _agingRow('31-60 Hari Overdue', aging['31-60']??0, Colors.deepOrange),
-                _agingRow('>60 Hari Merah', aging['>60']??0, Colors.red),
+                _agingRow('Belum Jatuh Tempo', aging['belum_jt']??0, Colors.green),
+                _agingRow('Telat ≤30 Hari', aging['telat_30']??0, Colors.amber.shade800),
+                _agingRow('31-45 Hari', aging['telat_45']??0, Colors.orange),
+                _agingRow('46-60 Hari', aging['telat_60']??0, Colors.deepOrange),
+                _agingRow('61-90 Hari', aging['telat_90']??0, Colors.red.shade400),
+                _agingRow('>90 Hari Merah', aging['telat_90plus']??0, Colors.red),
               ])),
               AgingChart(summary: s),
               const Padding(padding: EdgeInsets.all(12), child: Text('Top 5 Supplier Hutang Terbesar (1C)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
