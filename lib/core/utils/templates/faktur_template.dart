@@ -22,7 +22,7 @@ class FakturUnpaidTemplate extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const StrukHeader("FAKTUR PENJUALAN"),
-        const StrukInfoText("UD. PUTRA SURABAYA"),
+        const StrukInfoText("PUTRA SURABAYA"),
         const StrukDivider(),
 
         // Informasi Faktur
