@@ -3,66 +3,145 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:intl/intl.dart';
+import 'form_satu_pintu_page.dart';
+import 'master_barang_page.dart';
+import 'payables/payables_dashboard_page.dart';
+import 'payables/payables_list_page.dart';
+import 'receivables/receivables_dashboard_page.dart';
+import 'receivables/receivables_list_page.dart';
+import 'stock/mutasi_stock_page.dart';
+import 'stock/opname_stock_page.dart';
+import 'product/product_page.dart';
+import 'reports/closing_book_report_page.dart';
+import 'reports/daily_report_page.dart';
 
-class ShortcutPage extends ConsumerWidget {
+/// Shortcut Bos: 1 Input Invoice, 2 Input Pembayaran (dipertahankan),
+/// 3 Mutasi Stok, 4 Stok Opname, 5 Jatuh Tempo, 6 Master Barang,
+/// 7 Customer & Supplier, 8 Laporan & Tutup Buku.
+/// Ketuk bar judul untuk maximize, ketuk lagi untuk minimize.
+/// Semua angka di bawahnya stream dari database: berubah sendiri
+/// setiap ada input baru, tanpa refresh manual.
+class ShortcutPage extends ConsumerStatefulWidget {
   const ShortcutPage({super.key});
+  @override ConsumerState<ShortcutPage> createState() => _ShortcutPageState();
+}
 
-  @override Widget build(BuildContext context, WidgetRef ref) {
+class _ShortcutPageState extends ConsumerState<ShortcutPage> {
+  /// Nomor shortcut yang sedang maximize. Awalnya cuma Shortcut 1,
+  /// supaya halaman ringkas; yang lain ketuk bar-nya untuk membuka.
+  final Set<int> _terbuka = {1};
+
+  void _toggle(int no) => setState(() {
+        if (_terbuka.contains(no)) {
+          _terbuka.remove(no);
+        } else {
+          _terbuka.add(no);
+        }
+      });
+
+  @override Widget build(BuildContext context) {
     final db = ref.watch(localDatabaseProvider);
     final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final hariIni = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day); // jatuh tempo hari ini belum dianggap lewat
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('SHORTCUT BOS - REALTIME', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)), backgroundColor: Colors.black, foregroundColor: Colors.white),
       body: ListView(padding: const EdgeInsets.all(10), children: [
-        _header('SHORTCUT 1', 'INPUT INVOICE', Colors.indigo, Icons.receipt_long_rounded),
-        _cardAB(context, color: Colors.indigo,
-          aTitle: 'Opsi Input Invoice Pembelian', aDesc: 'Banyak item + harga kulak + stock realtime + supplier', aIcon: Icons.shopping_cart_rounded, onATap: () => _go(context, '/purchase'),
-          bTitle: 'Opsi Input Invoice Penjualan', bDesc: 'Banyak item + harga jual tier 1,2,3 + stock realtime + customer', bIcon: Icons.point_of_sale_rounded, onBTap: () => _go(context, '/pos'),
-          dataWidget: StreamBuilder<List<ProductData>>(stream: db.productDao.watchActiveProducts(), builder: (_, s){ final prods=s.data??[]; final low=prods.where((e)=> e.stock<=e.minStock).length; return Row(children: [Expanded(child: _miniStat('${prods.length} SKU', 'Ready', Colors.green)), Expanded(child: _miniStat('$low SKU', 'Nipis', Colors.red))]); }),
-        ),
-        _header('SHORTCUT 2', 'INPUT PEMBAYARAN', Colors.green, Icons.payments_rounded),
-        _cardAB(context, color: Colors.green,
-          aTitle: 'Opsi Input Pembayaran Hutang', aDesc: 'Tunai / TF / BG / Titipan sampai lunas + log', aIcon: Icons.request_quote_rounded, onATap: () => _go(context, '/payables'),
-          bTitle: 'Opsi Input Pembayaran Piutang', bDesc: 'Tunai / TF / BG / Titipan sampai lunas + log', bIcon: Icons.payments_rounded, onBTap: () => _go(context, '/receivables'),
+        _header(1, 'SHORTCUT 1', 'INPUT INVOICE', Colors.indigo, Icons.receipt_long_rounded),
+        _isi(1, _cardAB(context, color: Colors.indigo,
+          aTitle: 'Input Invoice Pembelian / Kulak', aDesc: 'Banyak item + harga kulak + stok realtime + supplier + kategori Cash/Tempo', aIcon: Icons.shopping_cart_rounded, onATap: () => _push(context, const FormSatuPintuPage(modeAwal: 2)),
+          bTitle: 'Input Invoice Penjualan', bDesc: 'Banyak item + harga jual tier 1,2,3 + stok realtime + customer + kategori Cash/Tempo', bIcon: Icons.point_of_sale_rounded, onBTap: () => _push(context, const FormSatuPintuPage(modeAwal: 1)),
+          dataWidget: StreamBuilder<List<ProductData>>(stream: db.productDao.watchActiveProducts(), builder: (_, s){ final prods=s.data??[]; final nipis=prods.where((e)=> e.stock<=e.minStock).length; return Row(children: [Expanded(child: _miniStat('${prods.length} SKU', 'Total Barang', Colors.green)), const SizedBox(width: 6), Expanded(child: _miniStat('$nipis SKU', 'Stok Nipis', Colors.red))]); }),
+        )),
+        _header(2, 'SHORTCUT 2', 'INPUT PEMBAYARAN', Colors.green, Icons.payments_rounded),
+        _isi(2, _cardAB(context, color: Colors.green,
+          aTitle: 'Input Pembayaran Hutang Supplier', aDesc: 'Bayar hutang kulak sampai lunas + log', aIcon: Icons.request_quote_rounded, onATap: () => _push(context, const PayablesListPage()),
+          bTitle: 'Input Pembayaran Piutang Customer', bDesc: 'Terima bayaran piutang sampai lunas + log', bIcon: Icons.payments_rounded, onBTap: () => _push(context, const ReceivablesListPage()),
           dataWidget: Row(children: [
-            Expanded(child: StreamBuilder<List<PayableData>>(stream: db.payablesDao.watchActivePayables(), builder: (_, s){ final data=s.data??[]; return _miniStat(fmt.format(data.fold<double>(0,(p,e)=>p+e.remainingAmount)), 'Hutang ${data.length}', Colors.red); })),
+            Expanded(child: StreamBuilder<List<PayableData>>(stream: db.payablesDao.watchActivePayables(), builder: (_, s){ final data=s.data??[]; return _miniStat(fmt.format(data.fold<double>(0,(p,e)=>p+e.remainingAmount)), 'Sisa Hutang (${data.length})', Colors.red); })),
             const SizedBox(width: 6),
-            Expanded(child: StreamBuilder<List<ReceivableData>>(stream: (db.select(db.receivables)..where((t)=> t.remainingAmount.isBiggerThanValue(0))).watch(), builder: (_, s){ final data=s.data??[]; return _miniStat(fmt.format(data.fold<double>(0,(p,e)=>p+e.remainingAmount)), 'Piutang ${data.length}', Colors.orange); })),
+            Expanded(child: StreamBuilder<List<ReceivableData>>(stream: (db.select(db.receivables)..where((t)=> t.remainingAmount.isBiggerThanValue(0))).watch(), builder: (_, s){ final data=s.data??[]; return _miniStat(fmt.format(data.fold<double>(0,(p,e)=>p+e.remainingAmount)), 'Sisa Piutang (${data.length})', Colors.orange); })),
           ]),
-        ),
-        _header('SHORTCUT 3', 'MASTER PICKER', Colors.orange, Icons.touch_app_rounded),
-        _cardAB(context, color: Colors.orange,
-          aTitle: 'A - Pilih Customer / Supplier', aDesc: 'Cari + sisa hutang/piutang + umur', aIcon: Icons.people_alt_rounded, onATap: () => _go(context, '/master-data'),
-          bTitle: 'B - Pilih Item / Invoice', bDesc: 'Cari SKU + stock + harga + history', bIcon: Icons.inventory_2_rounded, onBTap: () => _go(context, '/master-data'),
-         
-dataWidget: Row(children: [
-  Expanded(child: StreamBuilder<List<CustomerData>>(stream: (db.select(db.customers)..where((c)=> c.status.equals('aktif'))).watch(), builder: (_, s)=> _miniStat('${s.data?.length??0} Cust', 'Customer', Colors.indigo))),
-  const SizedBox(width: 6),
-  Expanded(child: StreamBuilder<List<SupplierData>>(stream: db.supplierDao.watchAll(), builder: (_, s)=> _miniStat('${s.data?.length??0} Supp', 'Supplier', Colors.teal))),
-]),
-        ),
-        _header('SHORTCUT 4', 'MUTASI STOCK REALTIME', Colors.blue, Icons.swap_horiz_rounded),
-        _cardAB(context, color: Colors.blue,
-          aTitle: 'A - Stock Masuk / Opname', aDesc: 'Pembelian + retur + opname', aIcon: Icons.arrow_downward_rounded, onATap: () => _go(context, '/stock-in'),
-          bTitle: 'B - Stock Keluar / Jual', bDesc: 'Penjualan + rusak + kartu stock', bIcon: Icons.arrow_upward_rounded, onBTap: () => _go(context, '/stock-out'),
-          dataWidget: FutureBuilder<List<StockMutationData>>(future: (db.select(db.stockMutations)..orderBy([(t)=> OrderingTerm(expression: t.date, mode: OrderingMode.desc)])..limit(3)).get(), builder: (_, s){ final mut=s.data??[]; if(mut.isEmpty) return const Text('Belum ada mutasi', style: TextStyle(fontSize: 9)); return Column(children: mut.map((m)=> Row(children: [Icon(m.quantity>0?Icons.arrow_downward:Icons.arrow_upward, size: 10, color: m.quantity>0?Colors.green:Colors.red), const SizedBox(width: 4), Expanded(child: Text('${m.productId} ${m.type} ${m.quantity}', style: const TextStyle(fontSize: 9)))] )).toList()); }),
-        ),
-        _header('SHORTCUT 5', 'HARGA & LABA REALTIME', Colors.purple, Icons.trending_up_rounded),
-        _cardAB(context, color: Colors.purple,
-          aTitle: 'A - Pricing Tier 1,2,3', aDesc: 'HPP vs Jual umum vs tier + margin', aIcon: Icons.price_change_rounded, onATap: () => _go(context, '/pricing'),
-          bTitle: 'B - Laba Rugi + Modal', bDesc: 'Omset, HPP, biaya, laba, modal akhir', bIcon: Icons.account_balance_wallet_rounded, onBTap: () => _go(context, '/closing-book'),
-          dataWidget: FutureBuilder<Map<String,dynamic>>(future: db.reportDao.getRealTimeReport(), builder: (_, s){ final d=s.data; if(d==null) return const Text('Loading...', style: TextStyle(fontSize: 9)); return Row(children: [Expanded(child: _miniStat(fmt.format(d['omset']), 'Omset', Colors.green)), Expanded(child: _miniStat(fmt.format(d['labaBersih']), 'Laba', (d['labaBersih'] as double)>=0?Colors.green:Colors.red))]); }),
-        ),
+        )),
+        _header(3, 'SHORTCUT 3', 'MUTASI STOK', Colors.blue, Icons.swap_horiz_rounded),
+        _isi(3, _cardAB(context, color: Colors.blue,
+          aTitle: 'Input Mutasi Stok', aDesc: 'Barang masuk / keluar tercatat di kartu stok', aIcon: Icons.swap_horiz_rounded, onATap: () => _push(context, const FormSatuPintuPage(modeAwal: 3)),
+          bTitle: 'Kartu Stok & Buku Besar', bDesc: 'Riwayat mutasi per barang, stok sebelum/sesudah', bIcon: Icons.history_edu_rounded, onBTap: () => _push(context, const MutasiStokPage()),
+          dataWidget: StreamBuilder<List<StockMutationData>>(stream: (db.select(db.stockMutations)..orderBy([(t)=> OrderingTerm(expression: t.date, mode: OrderingMode.desc)])..limit(3)).watch(), builder: (_, s){ final mut=s.data??[]; if(mut.isEmpty) return const Text('Belum ada mutasi', style: TextStyle(fontSize: 9)); return Column(children: mut.map((m)=> Row(children: [Icon(m.quantity>0?Icons.arrow_downward:Icons.arrow_upward, size: 10, color: m.quantity>0?Colors.green:Colors.red), const SizedBox(width: 4), Expanded(child: Text('${m.type} ${m.quantity} • stok ${m.stockBefore} -> ${m.stockAfter}${m.referenceNo!=null ? ' • ${m.referenceNo}' : ''}', style: const TextStyle(fontSize: 9), maxLines: 1, overflow: TextOverflow.ellipsis))])).toList()); }),
+        )),
+        _header(4, 'SHORTCUT 4', 'STOK OPNAME', Colors.orange, Icons.rule_rounded),
+        _isi(4, _cardAB(context, color: Colors.orange,
+          aTitle: 'Opname Fisik vs Program', aDesc: 'Hitung fisik, selisih tercatat sebagai mutasi opname', aIcon: Icons.rule_rounded, onATap: () => _push(context, const OpnameStockPage()),
+          bTitle: 'Cek Barang Nipis / Habis', bDesc: 'Master barang + stok + min stock', bIcon: Icons.inventory_2_rounded, onBTap: () => _push(context, const MasterBarangPage()),
+          dataWidget: StreamBuilder<List<ProductData>>(stream: db.productDao.watchActiveProducts(), builder: (_, s){ final prods=s.data??[]; final nipis=prods.where((e)=> e.stock>0 && e.stock<=e.minStock).length; final habis=prods.where((e)=> e.stock<=0).length; return Row(children: [Expanded(child: _miniStat('$nipis SKU', 'Nipis', Colors.orange)), const SizedBox(width: 6), Expanded(child: _miniStat('$habis SKU', 'Habis', Colors.red))]); }),
+        )),
+        _header(5, 'SHORTCUT 5', 'JATUH TEMPO', Colors.red, Icons.event_busy_rounded),
+        _isi(5, _cardAB(context, color: Colors.red,
+          aTitle: 'Piutang Customer Jatuh Tempo', aDesc: 'Aging 30/45/60/90/>90 hari, tagih yang merah dulu', aIcon: Icons.credit_score_rounded, onATap: () => _push(context, const ReceivablesDashboardPage()),
+          bTitle: 'Hutang Supplier Jatuh Tempo', bDesc: 'Aging 30/45/60/90/>90 hari, jangan sampai telat bayar', bIcon: Icons.request_quote_rounded, onBTap: () => _push(context, const PayablesDashboardPage()),
+          dataWidget: Row(children: [
+            Expanded(child: StreamBuilder<List<ReceivableData>>(stream: (db.select(db.receivables)..where((t)=> t.remainingAmount.isBiggerThanValue(0))).watch(), builder: (_, s){ final data=(s.data??[]).where((e)=> e.dueDate!=null && e.dueDate!.isBefore(hariIni)).toList(); return _miniStat(fmt.format(data.fold<double>(0,(p,e)=>p+e.remainingAmount)), 'Piutang Lewat JT (${data.length})', Colors.red); })),
+            const SizedBox(width: 6),
+            Expanded(child: StreamBuilder<List<PayableData>>(stream: db.payablesDao.watchActivePayables(), builder: (_, s){ final data=(s.data??[]).where((e)=> e.dueDate!=null && e.dueDate!.isBefore(hariIni)).toList(); return _miniStat(fmt.format(data.fold<double>(0,(p,e)=>p+e.remainingAmount)), 'Hutang Lewat JT (${data.length})', Colors.deepOrange); })),
+          ]),
+        )),
+        _header(6, 'SHORTCUT 6', 'MASTER BARANG', Colors.teal, Icons.inventory_2_rounded),
+        _isi(6, _cardAB(context, color: Colors.teal,
+          aTitle: 'Barang Baru', aDesc: 'Nama, HPP, harga jual umum + tier 1,2,3, stok awal', aIcon: Icons.add_box_rounded, onATap: () => _push(context, const FormSatuPintuPage(modeAwal: 0)),
+          bTitle: 'Katalog & Harga Barang', bDesc: '24 kategori, edit harga jual tier', bIcon: Icons.handyman_rounded, onBTap: () => _push(context, const ProductPage()),
+          dataWidget: StreamBuilder<List<ProductData>>(stream: db.productDao.watchActiveProducts(), builder: (_, s){ final prods=s.data??[]; final nilai=prods.fold<double>(0,(a,e)=>a+e.stock*e.buyPrice); return Row(children: [Expanded(child: _miniStat('${prods.length} SKU', 'Total Barang', Colors.teal)), const SizedBox(width: 6), Expanded(child: _miniStat(fmt.format(nilai), 'Nilai Stok (HPP)', Colors.green))]); }),
+        )),
+        _header(7, 'SHORTCUT 7', 'CUSTOMER & SUPPLIER', Colors.purple, Icons.people_alt_rounded),
+        _isi(7, _cardAB(context, color: Colors.purple,
+          aTitle: 'Customer Baru + Kategori Bayar', aDesc: 'Tier harga + Cash/Tempo 30/45/60/90/>90', aIcon: Icons.person_add_rounded, onATap: () => _push(context, const FormSatuPintuPage(modeAwal: 1, customerBaruAwal: true)),
+          bTitle: 'Supplier Baru + Kategori Bayar', bDesc: 'Cash/Tempo 30/45/60/90/>90 tersimpan di master', bIcon: Icons.storefront_rounded, onBTap: () => _push(context, const FormSatuPintuPage(modeAwal: 2, supplierBaruAwal: true)),
+          dataWidget: Row(children: [
+            Expanded(child: StreamBuilder<List<CustomerData>>(stream: (db.select(db.customers)..where((c)=> c.status.equals('aktif'))).watch(), builder: (_, s)=> _miniStat('${s.data?.length??0} Cust', 'Customer Aktif', Colors.purple))),
+            const SizedBox(width: 6),
+            Expanded(child: StreamBuilder<List<SupplierData>>(stream: db.supplierDao.watchAll(), builder: (_, s)=> _miniStat('${s.data?.length??0} Supp', 'Supplier', Colors.deepPurple))),
+          ]),
+        )),
+        _header(8, 'SHORTCUT 8', 'LAPORAN & TUTUP BUKU', Colors.brown, Icons.analytics_rounded),
+        _isi(8, _cardAB(context, color: Colors.brown,
+          aTitle: 'Laporan Harian & Bulanan', aDesc: 'Omset, laba rugi, hutang piutang, stok', aIcon: Icons.today_rounded, onATap: () => _push(context, const DailyReportPage()),
+          bTitle: 'Tutup Buku Final', bDesc: 'Neraca balance + kunci periode + stok awal otomatis', bIcon: Icons.lock_rounded, onBTap: () => _push(context, const ClosingBookReportPage()),
+          dataWidget: StreamBuilder(stream: db.dashboardDao.watchFinanceSummary(), builder: (_, s){ final d=s.data; if(d==null) return const Text('Memuat...', style: TextStyle(fontSize: 9)); return Row(children: [Expanded(child: _miniStat(fmt.format(d.omsetHariIni), 'Omset Hari Ini', Colors.blue)), const SizedBox(width: 6), Expanded(child: _miniStat(fmt.format(d.labaKotorHariIni), 'Laba Kotor Hari Ini', d.labaKotorHariIni>=0?Colors.green:Colors.red))]); }),
+        )),
         const SizedBox(height: 80),
       ]),
     );
   }
 
-  void _go(BuildContext context, String route){
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Shortcut $route - Hubungkan ke page Bos'), duration: const Duration(seconds: 1)));
+  void _push(BuildContext context, Widget page){
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
-  Widget _header(String no, String title, Color c, IconData icon) => Container(margin: const EdgeInsets.only(top: 14, bottom: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(12)), child: Row(children: [Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)), child: Icon(icon, color: c, size: 18)), const SizedBox(width: 8), Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(no, style: const TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold)), Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))])]));
+  Widget _header(int no, String judul, String title, Color c, IconData icon) {
+    final terbuka = _terbuka.contains(no);
+    return InkWell(
+      onTap: () => _toggle(no),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(margin: const EdgeInsets.only(top: 14, bottom: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(12)), child: Row(children: [
+        Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)), child: Icon(icon, color: c, size: 18)),
+        const SizedBox(width: 8),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(judul, style: const TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold)),
+          Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+        ])),
+        Icon(terbuka ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: Colors.white, size: 22),
+      ])),
+    );
+  }
+
+  /// Isi shortcut: maximize/minimize dengan animasi.
+  Widget _isi(int no, Widget child) {
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeInOut,
+      alignment: Alignment.topCenter,
+      child: _terbuka.contains(no) ? child : const SizedBox(width: double.infinity, height: 0),
+    );
+  }
   Widget _cardAB(BuildContext context, {required Color color, required String aTitle, required String aDesc, required IconData aIcon, required VoidCallback onATap, required String bTitle, required String bDesc, required IconData bIcon, required VoidCallback onBTap, required Widget dataWidget}) {
     return Card(margin: const EdgeInsets.only(bottom: 12), elevation: 2, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), child: Column(children: [
       InkWell(onTap: onATap, borderRadius: const BorderRadius.vertical(top: Radius.circular(16)), child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: color.withOpacity(0.15), borderRadius: BorderRadius.circular(10)), child: Icon(aIcon, color: color, size: 20)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(aTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)), Text(aDesc, style: const TextStyle(fontSize: 10, color: Colors.grey)), Container(margin: const EdgeInsets.only(top: 4), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)), child: const Text('BANYAK ITEM + HARGA + STOCK REALTIME', style: TextStyle(color: Colors.white, fontSize: 7, fontWeight: FontWeight.bold)))]))]))),
