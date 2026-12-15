@@ -25,7 +25,7 @@ class StrukDispatcherService {
     // Ini cara paling aman dan stabil di Android modern.
     await Share.shareXFiles(
       [xFile],
-      text: "UD. PUTRA SURABAYA: Berikut adalah struk transaksi Anda.",
+      text: "PUTRA SURABAYA: Berikut adalah struk transaksi Anda.",
     );
   }
 
