@@ -42,7 +42,7 @@ class MyApp extends StatelessWidget {
   @override Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'UD PUTRA KASIR',
+      title: 'Putra Surabaya',
       theme: initialTheme.themeData.copyWith(platform: TargetPlatform.android),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
