@@ -52,19 +52,22 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
   Future<void> refreshUmurNgendapAll() async {
     await customStatement('UPDATE receivables SET umur_ngendap = CAST((julianday("now") - julianday(invoice_date)) AS INTEGER), status_ngendap_warna = CASE WHEN CAST((julianday("now") - julianday(invoice_date)) AS INTEGER) > 90 THEN "MERAH" WHEN CAST((julianday("now") - julianday(invoice_date)) AS INTEGER) > 60 THEN "ORANGE" WHEN CAST((julianday("now") - julianday(invoice_date)) AS INTEGER) > 30 THEN "KUNING" ELSE "HIJAU" END WHERE remaining_amount > 0');
   }
+  // [AGING-30-45-60-90] Umur telat piutang customer, selaras kategori tempo.
+  // Kunci sama persis dengan aging hutang supplier di payables_dao.
   Future<Map<String,double>> getAgingBucket() async {
     final all=await (select(receivables)..where((t)=>t.remainingAmount.isBiggerThanValue(0))).get();
-    double b0_7=0,b8_30=0,b31_60=0,b60plus=0;
+    double belumJt=0,t30=0,t45=0,t60=0,t90=0,t90plus=0;
     final now=DateTime.now();
     for(final r in all){
-      if(r.dueDate==null) continue;
-      final umur=now.difference(r.dueDate!).inDays;
-      if(umur<=7) b0_7+=r.remainingAmount;
-      else if(umur<=30) b8_30+=r.remainingAmount;
-      else if(umur<=60) b31_60+=r.remainingAmount;
-      else b60plus+=r.remainingAmount;
+      final telat=r.dueDate==null ? -1 : now.difference(r.dueDate!).inDays;
+      if(telat<=0) belumJt+=r.remainingAmount;
+      else if(telat<=30) t30+=r.remainingAmount;
+      else if(telat<=45) t45+=r.remainingAmount;
+      else if(telat<=60) t60+=r.remainingAmount;
+      else if(telat<=90) t90+=r.remainingAmount;
+      else t90plus+=r.remainingAmount;
     }
-    return {'0-7':b0_7,'8-30':b8_30,'31-60':b31_60,'>60':b60plus};
+    return {'belum_jt':belumJt,'telat_30':t30,'telat_45':t45,'telat_60':t60,'telat_90':t90,'telat_90plus':t90plus};
   }
   Future<void> catatPiutangBaru({required String transactionId, required String customerId, required double totalAmount, required double dpAmount, required DateTime dueDate, String paymentMethod='CASH', String? salesId, String? userId, String kenapaNgendap='MACET', DateTime? invoiceDate}) async {
     final now=DateTime.now();
