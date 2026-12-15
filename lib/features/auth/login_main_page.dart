@@ -75,7 +75,7 @@ class _LoginMainPageState extends ConsumerState<LoginMainPage>
             const SizedBox(height: 30),
             const Icon(Icons.store_rounded, size: 60, color: Colors.blue),
             const SizedBox(height: 10),
-            const Text('UD PUTRA KASIR', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            const Text('PUTRA SURABAYA', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
             const Text('Login iPOS 5 Style', style: TextStyle(color: Colors.grey)),
             const SizedBox(height: 20),
 
