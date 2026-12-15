@@ -25,7 +25,7 @@ class StrukGeneratorUtil {
             mainAxisSize: MainAxisSize.min,
             children: [
               // Watermark
-              const Text("UD. PUTRA SURABAYA", 
+              const Text("PUTRA SURABAYA",
                 style: TextStyle(fontSize: 10, color: Colors.grey, fontStyle: FontStyle.italic)),
               const Divider(),
               
