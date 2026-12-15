@@ -21,7 +21,7 @@ class PosReceiptTemplate extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center, // Pastikan rata tengah
       children: [
-        const StrukHeader("UD. PUTRA SURABAYA"),
+        const StrukHeader("PUTRA SURABAYA"),
         const StrukInfoText("Jl. Surabaya - Sidoarjo"),
         
         // Metadata Transaksi
