@@ -104,9 +104,15 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
       'totalOverdue': outstanding.where((p)=> p.payableStatus == PayableStatus.overdue).fold(0.0, (s,e)=> s+e.remainingAmount),
       'dueToday': outstanding.where((p)=> p.dueDate!=null && p.dueDate!.isSameDay(now)).toList(),
       'dueNext3Days': outstanding.where((p)=> p.payableStatus == PayableStatus.dueSoon).toList(),
-      'aging_0_30': sumWhere((p)=> p.daysOverdue >=0 && p.daysOverdue <=30),
-      'aging_31_60': sumWhere((p)=> p.daysOverdue >30 && p.daysOverdue <=60),
-      'aging_60plus': sumWhere((p)=> p.daysOverdue >60),
+      // [AGING-30-45-60-90] Kunci sama persis dengan aging piutang customer.
+      'aging': <String,double>{
+        'belum_jt': sumWhere((p)=> p.daysOverdue <=0),
+        'telat_30': sumWhere((p)=> p.daysOverdue >0 && p.daysOverdue <=30),
+        'telat_45': sumWhere((p)=> p.daysOverdue >30 && p.daysOverdue <=45),
+        'telat_60': sumWhere((p)=> p.daysOverdue >45 && p.daysOverdue <=60),
+        'telat_90': sumWhere((p)=> p.daysOverdue >60 && p.daysOverdue <=90),
+        'telat_90plus': sumWhere((p)=> p.daysOverdue >90),
+      },
       'countOverdue7': outstanding.where((p)=> p.daysOverdue >7).length,
     };
   }
