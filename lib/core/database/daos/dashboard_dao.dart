@@ -17,7 +17,7 @@ class DashboardDao extends DatabaseAccessor<LocalDatabase> with _$DashboardDaoMi
   Stream<DashboardFinanceSummary> watchFinanceSummary() {
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, now.day);
-    final end = DateTime(now.year, now.month, now.day, 23, 59, 59);
+    final end = start.add(const Duration(days: 1)); // eksklusif: < besok 00:00
     final payablesSum = payables.remainingAmount.sum();
     final payablesCount = payables.id.count();
     final payablesStream = (selectOnly(payables)..addColumns([payablesSum, payablesCount])..where(payables.remainingAmount.isBiggerThanValue(0.0))).watchSingle().map((r) => {'total': r.read(payablesSum)?? 0.0, 'count': r.read(payablesCount)?? 0});
@@ -26,12 +26,11 @@ class DashboardDao extends DatabaseAccessor<LocalDatabase> with _$DashboardDaoMi
     final receivablesStream = (selectOnly(receivables)..addColumns([receivablesSum, receivablesCount])..where(receivables.remainingAmount.isBiggerThanValue(0.0))).watchSingle().map((r) => {'total': r.read(receivablesSum)?? 0.0, 'count': r.read(receivablesCount)?? 0});
     final totalOmset = transactions.grandTotal.sum();
     final totalCount = transactions.id.count();
-    final salesStream = (selectOnly(transactions)..addColumns([totalOmset, totalCount])..where(transactions.date.isBetweenValues(start, end))).watchSingle().map((r) => {'omset': r.read(totalOmset)?? 0.0, 'jumlah': r.read(totalCount)?? 0});
-    final profitStream = (select(transactionItems).join([innerJoin(transactions, transactions.id.equalsExp(transactionItems.transactionId))])..where(transactions.date.isBetweenValues(start, end))).watch().map((rows) { double profit = 0; for (final row in rows) { final i = row.readTable(transactionItems); profit += i.subtotal - (i.buyPriceAtTransaction * i.conversionFactor * i.quantity); } return profit; });
+    final salesStream = (selectOnly(transactions)..addColumns([totalOmset, totalCount])..where(transactions.date.isBiggerOrEqualValue(start) & transactions.date.isSmallerThanValue(end) & transactions.status.isNotIn(['void','VOID','CANCELLED','Batal']))).watchSingle().map((r) => {'omset': r.read(totalOmset)?? 0.0, 'jumlah': r.read(totalCount)?? 0});
+    final profitStream = (select(transactionItems).join([innerJoin(transactions, transactions.id.equalsExp(transactionItems.transactionId))])..where(transactions.date.isBiggerOrEqualValue(start) & transactions.date.isSmallerThanValue(end) & transactions.status.isNotIn(['void','VOID','CANCELLED','Batal']))).watch().map((rows) { double profit = 0; for (final row in rows) { final i = row.readTable(transactionItems); profit += i.subtotal - (i.buyPriceAtTransaction * i.conversionFactor * i.quantity); } return profit; });
     final totalExpense = expenses.amount.sum();
-    final expenseStream = (selectOnly(expenses)..addColumns([totalExpense])..where(expenses.date.isBetweenValues(start, end))).watchSingle().map((r) => r.read(totalExpense)?? 0.0);
-    final productCount = products.id.count();
-    final lowStockStream = (selectOnly(products)..addColumns([productCount])..where(products.stock.isSmallerThanValue(5))).watchSingle().map((r) => r.read(productCount)?? 0);
+    final expenseStream = (selectOnly(expenses)..addColumns([totalExpense])..where(expenses.date.isBiggerOrEqualValue(start) & expenses.date.isSmallerThanValue(end))).watchSingle().map((r) => r.read(totalExpense)?? 0.0);
+    final lowStockStream = select(products).watch().map((all) => all.where((e) => (e.statusActive == 'aktif' || e.statusActive == '') && e.stock <= e.minStock).length);
     return Rx.combineLatest6(payablesStream, receivablesStream, salesStream, profitStream, expenseStream, lowStockStream, (p, r, s, profit, expense, low) => DashboardFinanceSummary(totalSisaHutang: (p['total'] as num).toDouble(), jumlahHutangAktif: p['count'] as int, totalSisaPiutang: (r['total'] as num).toDouble(), jumlahPiutangAktif: r['count'] as int, omsetHariIni: (s['omset'] as num).toDouble(), jumlahTransaksiHariIni: s['jumlah'] as int, labaKotorHariIni: profit, pengeluaranHariIni: expense, stokMenipisCount: low));
   }
 
@@ -51,8 +50,9 @@ class DashboardDao extends DatabaseAccessor<LocalDatabase> with _$DashboardDaoMi
     });
   }
 
-  Future<List<ProductData>> getLowStockProducts() {
-    return (select(products)..where((t) => t.stock.isSmallerThanValue(5))).get();
+  Future<List<ProductData>> getLowStockProducts() async {
+    final all = await select(products).get();
+    return all.where((e) => (e.statusActive == 'aktif' || e.statusActive == '') && e.stock <= e.minStock).toList();
   }
 }
 
