@@ -30,7 +30,7 @@ class ReceivablesDashboardPage extends ConsumerWidget {
       body: FutureBuilder<Map<String,double>>(
         future: db.receivablesDao.getAgingBucket(),
         builder: (ctx, snap) {
-          final aging = snap.data ?? {'0-7':0,'8-30':0,'31-60':0,'>60':0};
+          final aging = snap.data ?? {'belum_jt':0.0,'telat_30':0.0,'telat_45':0.0,'telat_60':0.0,'telat_90':0.0,'telat_90plus':0.0};
           return ListView(
             padding: const EdgeInsets.all(12),
             children: [
@@ -39,9 +39,13 @@ class ReceivablesDashboardPage extends ConsumerWidget {
                 builder: (_, s) => Card(color: Colors.red.shade50, child: ListTile(title: const Text('TOTAL UANG NYANGKUT', style: TextStyle(fontWeight: FontWeight.bold)), subtitle: Text('Rp ${s.data??0}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.red)))),
               ),
               const SizedBox(height: 12),
-              Row(children: [_agingCard('0-7 Hari', aging['0-7']!, Colors.green), const SizedBox(width: 8), _agingCard('8-30 Hari', aging['8-30']!, Colors.orange)]),
+              const Text('Aging Piutang (hari telat dari jatuh tempo)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
               const SizedBox(height: 8),
-              Row(children: [_agingCard('31-60 Hari', aging['31-60']!, Colors.deepOrange), const SizedBox(width: 8), _agingCard('>60 MERAH', aging['>60']!, Colors.red)]),
+              Row(children: [_agingCard('Belum Jatuh Tempo', aging['belum_jt'] ?? 0, Colors.green), const SizedBox(width: 8), _agingCard('Telat ≤30 Hari', aging['telat_30'] ?? 0, Colors.amber.shade800)]),
+              const SizedBox(height: 8),
+              Row(children: [_agingCard('31-45 Hari', aging['telat_45'] ?? 0, Colors.orange), const SizedBox(width: 8), _agingCard('46-60 Hari', aging['telat_60'] ?? 0, Colors.deepOrange)]),
+              const SizedBox(height: 8),
+              Row(children: [_agingCard('61-90 Hari', aging['telat_90'] ?? 0, Colors.red.shade400), const SizedBox(width: 8), _agingCard('>90 MERAH', aging['telat_90plus'] ?? 0, Colors.red)]),
               const Divider(height: 24),
               const Text('Semua Piutang Aktif', style: TextStyle(fontWeight: FontWeight.bold)),
               receivablesAsync.when(
