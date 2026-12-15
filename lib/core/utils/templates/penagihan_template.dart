@@ -25,7 +25,7 @@ class PenagihanLunasTemplate extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const StrukHeader("BUKTI PEMBAYARAN LUNAS"),
-        const StrukInfoText("UD. PUTRA SURABAYA"),
+        const StrukInfoText("PUTRA SURABAYA"),
         const StrukDivider(),
 
         StrukInfoText("No Faktur: ${data.invoiceId}"),
@@ -69,7 +69,7 @@ class PenagihanTitipTemplate extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const StrukHeader("BUKTI ANGSURAN / TITIP"),
-        const StrukInfoText("UD. PUTRA SURABAYA"),
+        const StrukInfoText("PUTRA SURABAYA"),
         const StrukDivider(),
 
         StrukInfoText("No Faktur: ${data.invoiceId}"),
