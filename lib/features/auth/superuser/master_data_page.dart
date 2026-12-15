@@ -3,6 +3,7 @@ import '../../../core/utils/config.dart';
 
 // MASTER PRODUK
 import 'product/product_page.dart';
+import 'form_satu_pintu_page.dart';
 
 // PERSEDIAAN - 6 PAGE IPOS 5
 import 'master_barang_page.dart';
@@ -124,10 +125,11 @@ class MasterDataPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final menus = [
+      {'title': 'FORM\nSATU PINTU', 'subtitle': 'Barang/Customer/Supplier/Mutasi', 'icon': Icons.edit_note_rounded, 'color': Colors.green.shade800, 'type': 'page', 'page': const FormSatuPintuPage()},
       {'title': 'Produk\n24 Kategori', 'subtitle': 'Master + FAB', 'icon': Icons.handyman_rounded, 'color': Colors.orange.shade700, 'type': 'page', 'page': const ProductPage()},
       {'title': 'PIUTANG\nCUSTOMER', 'subtitle': 'INV-XXX + MERAH', 'icon': Icons.credit_score_rounded, 'color': Colors.green.shade700, 'type': 'piutang', 'page': null},
-      {'title': 'PERSEDIAAN\nIPOS 5', 'subtitle': '6 Modul Lengkap', 'icon': Icons.inventory_rounded, 'color': Colors.blue.shade700, 'type': 'persediaan', 'page': null},
       {'title': 'HUTANG\nSUPPLIER', 'subtitle': 'Dashboard + List', 'icon': Icons.request_quote_rounded, 'color': Colors.red.shade700, 'type': 'hutang', 'page': null},
+      {'title': 'PERSEDIAAN\nIPOS 5', 'subtitle': '6 Modul Lengkap', 'icon': Icons.inventory_rounded, 'color': Colors.blue.shade700, 'type': 'persediaan', 'page': null},
       {'title': 'Stok Opname', 'subtitle': 'Fisik vs Program', 'icon': Icons.rule_rounded, 'color': Colors.orange.shade800, 'type': 'page', 'page': const OpnameStockPage()},
       {'title': 'Mutasi & Kartu', 'subtitle': 'Besar + Per Barang', 'icon': Icons.history_edu_rounded, 'color': Colors.indigo, 'type': 'page', 'page': const MutasiStokPage()},
       {'title': 'Pembelian', 'subtitle': 'PO & Masuk', 'icon': Icons.shopping_cart_checkout_rounded, 'color': Colors.purple.shade700, 'type': 'pembelian', 'page': null},
