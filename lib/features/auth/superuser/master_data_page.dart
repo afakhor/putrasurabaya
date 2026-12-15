@@ -50,7 +50,7 @@ class MasterDataPage extends StatelessWidget {
             children: [
               Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
               const SizedBox(height: 16),
-              const Text('PERSEDIAAN - UD PUTRA SBY', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const Text('PERSEDIAAN - PUTRA SURABAYA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 16),
               _tile(ctx, Icons.inventory_2_rounded, Colors.blue.shade700, 'Master Barang', 'Stok ReadOnly + Min Stock', const MasterBarangPage()),
               _tile(ctx, Icons.download_rounded, Colors.green.shade700, 'Item Masuk', 'Pembelian / Hadiah / Retur', const ItemMasukPage()),
@@ -138,7 +138,7 @@ class MasterDataPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, title: const Text('Master Data - UD Putra', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0, title: const Text('Master Data - Putra Surabaya', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
       body: GridView.builder(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.95),
