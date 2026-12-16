@@ -27,7 +27,7 @@ class _CctvAnalyticsPageState extends ConsumerState<CctvAnalyticsPage> {
   String _omsetFilter = 'OWNER_SALESMAN';
   String _selectedCategoryId = 'SEMUA';
 
-  final _currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+  final _currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
   final _dateFmt = DateFormat('dd/MM/yy HH:mm');
   final _dateShort = DateFormat('dd/MM');
 
