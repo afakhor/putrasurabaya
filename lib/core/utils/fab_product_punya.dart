@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/features/product/product_form_provider.dart';
 import 'package:ud_putra_kasir/features/product/product_form_dialogs.dart';
+import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 
 
 class FabSubItem {
@@ -543,7 +544,8 @@ class _QuartFabProductState extends ConsumerState<QuartFabProduct>
             ),
             TextField(
               controller: priceCtrl,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [RupiahInputFormatter()],
               decoration: const InputDecoration(
                   labelText: 'Harga Jual Baru', prefixText: 'Rp '),
             ),
