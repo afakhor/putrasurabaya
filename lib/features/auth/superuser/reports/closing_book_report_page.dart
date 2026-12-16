@@ -24,7 +24,7 @@ class ClosingBookReportPage extends ConsumerWidget {
   @override Widget build(BuildContext context, WidgetRef ref) {
     final range=ref.watch(closingFilterProvider);
     final report=ref.watch(closingReportProvider);
-    final fmt=NumberFormat.currency(locale:'id_ID',symbol:'Rp ',decimalDigits:0);
+    final fmt=NumberFormat.currency(locale:'id_ID',symbol:'Rp ',decimalDigits: 2);
     return Scaffold(
       backgroundColor: Colors.white, // PUTIH BOS
       appBar: AppBar(
