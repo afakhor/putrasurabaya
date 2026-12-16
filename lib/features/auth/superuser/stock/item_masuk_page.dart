@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/local_database.dart';
 import 'persediaan_stock_barang.dart';
+import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 
 class ItemMasukPage extends ConsumerStatefulWidget {
   const ItemMasukPage({super.key});
@@ -41,7 +42,7 @@ class _MasukState extends ConsumerState<ItemMasukPage> {
         const SizedBox(height:12),
         TextField(controller: qtyC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText:'Qty Masuk (+)', border: OutlineInputBorder())),
         const SizedBox(height:12),
-        TextField(controller: hargaC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText:'Harga Beli / HPP Masuk (untuk MA)', border: OutlineInputBorder())),
+        TextField(controller: hargaC, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText:'Harga Beli / HPP Masuk (untuk MA)', prefixText: 'Rp ', border: OutlineInputBorder())),
         const SizedBox(height:12),
         TextField(controller: rakC, decoration: const InputDecoration(labelText:'Rak Baru (opsional)', border: OutlineInputBorder())),
         const SizedBox(height:12),
@@ -50,7 +51,7 @@ class _MasukState extends ConsumerState<ItemMasukPage> {
         SizedBox(height:48, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00A65A)), onPressed: () async {
           if(pid==null) return;
           try{
-            await ref.read(localDatabaseProvider).stockMutationDao.catatItemMasuk(productId: pid!, qty: double.parse(qtyC.text), hargaBeli: double.tryParse(hargaC.text), refNo: 'IN-${DateTime.now().millisecondsSinceEpoch}', userId: 'owner-01', notes: notesC.text, newRack: rakC.text.isEmpty?null:rakC.text);
+            await ref.read(localDatabaseProvider).stockMutationDao.catatItemMasuk(productId: pid!, qty: double.parse(qtyC.text), hargaBeli: hargaC.text.isEmpty ? null : parseRupiah(hargaC.text), refNo: 'IN-${DateTime.now().millisecondsSinceEpoch}', userId: 'owner-01', notes: notesC.text, newRack: rakC.text.isEmpty?null:rakC.text);
             if(mounted){
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Masuk OK - HPP MA Jalan')));
               Navigator.pop(context);
