@@ -10,7 +10,7 @@ class PayablesDashboardPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final db = ref.watch(localDatabaseProvider);
-    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Dashboard Hutang - IPOS Anti Bocor', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
@@ -65,5 +65,5 @@ class PayablesDashboardPage extends ConsumerWidget {
   }
   Widget _summaryCard(String t, String v, Color c, IconData ic){ return Expanded(child: Card(color: c.withOpacity(0.15), child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [Icon(ic,color: c), const SizedBox(height: 4), Text(t, style: const TextStyle(fontSize: 11)), Text(v, style: TextStyle(fontWeight: FontWeight.bold, color: c, fontSize: 12))])))); }
   Widget _smallCard(String t, String v, Color c){ return Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(8), child: Column(children: [Text(t, style: const TextStyle(fontSize: 10)), Text(v, style: TextStyle(fontWeight: FontWeight.bold, color: c, fontSize: 12))])))); }
-  Widget _agingRow(String title, double amt, Color col){ return Card(margin: const EdgeInsets.only(bottom: 4), child: ListTile(dense: true, leading: Container(width: 8, height: 40, color: col), title: Text(title, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: col)), trailing: Text(NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0).format(amt), style: TextStyle(fontWeight: FontWeight.bold, color: col, fontSize: 11)))); }
+  Widget _agingRow(String title, double amt, Color col){ return Card(margin: const EdgeInsets.only(bottom: 4), child: ListTile(dense: true, leading: Container(width: 8, height: 40, color: col), title: Text(title, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: col)), trailing: Text(NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2).format(amt), style: TextStyle(fontWeight: FontWeight.bold, color: col, fontSize: 11)))); }
 }
