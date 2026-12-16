@@ -21,7 +21,7 @@ class PayableCard extends StatelessWidget {
       case PayableStatus.belumJatuhTempo: badgeColor = Colors.grey; label = 'BELUM JATUH TEMPO'; break;
       case PayableStatus.lunas: badgeColor = Colors.green; label = 'LUNAS'; break;
     }
-    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
     final due = payable.dueDate!=null? DateFormat('dd MMM yyyy').format(payable.dueDate!) : '-';
 
     return Card(
