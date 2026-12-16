@@ -13,6 +13,7 @@
 //   - Customer : customerDao.createCustomerFull
 //   - Supplier : supplierDao.createSupplierFull
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../../core/database/local_database.dart';
@@ -176,15 +177,23 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   double _qty(TextEditingController c) =>
       double.tryParse(c.text.trim().replaceAll(',', '.')) ?? 0;
 
+  /// Display rupiah lengkap: titik ribuan + koma desimal.
+  /// Contoh: 1000000 -> "Rp 1.000.000,00", 1500.5 -> "Rp 1.500,50".
   String _rp(double v) {
-    final s = v.round().abs().toString();
+    final sen = (v.abs() * 100).round();
+    final s = (sen ~/ 100).toString();
     final buf = StringBuffer(v < 0 ? '-Rp ' : 'Rp ');
     for (var i = 0; i < s.length; i++) {
       if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
       buf.write(s[i]);
     }
+    buf.write(',${(sen % 100).toString().padLeft(2, '0')}');
     return buf.toString();
   }
+
+  /// Angka awal untuk kolom uang, sudah berformat titik/koma.
+  String _teksRupiah(double v) =>
+      v <= 0 ? '' : _rp(v).substring(3);
 
   String _cap() {
     final n = DateTime.now();
@@ -201,16 +210,25 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   }
 
   Widget _input(TextEditingController c, String label,
-      {bool angka = false, String? hint, void Function(String)? onChanged}) {
+      {bool angka = false,
+      bool uang = false,
+      String? hint,
+      void Function(String)? onChanged}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: TextField(
         controller: c,
-        keyboardType: angka ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+        keyboardType: (angka || uang)
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : TextInputType.text,
+        // [RUPIAH] kolom uang memformat sendiri saat diketik:
+        // 1000000 tampil 1.000.000, desimal pakai koma (1.500,50).
+        inputFormatters: uang ? [_FormatRupiah()] : null,
         onChanged: onChanged,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
+          prefixText: uang ? 'Rp ' : null,
           border: const OutlineInputBorder(),
           isDense: true,
         ),
@@ -593,7 +611,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       ProductData p, double hargaAwal, String labelHarga) async {
     final qtyC = TextEditingController(text: '1');
     final hargaC = TextEditingController(
-        text: hargaAwal > 0 ? hargaAwal.round().toString() : '');
+        text: _teksRupiah(hargaAwal));
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -610,7 +628,9 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
           TextField(
               controller: hargaC,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: labelHarga)),
+              inputFormatters: [_FormatRupiah()],
+              decoration: InputDecoration(
+                  labelText: labelHarga, prefixText: 'Rp ')),
         ]),
         actions: [
           TextButton(
@@ -720,16 +740,16 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         Expanded(child: _input(_rakC, 'Rak')),
       ]),
       Row(children: [
-        Expanded(child: _input(_hppC, 'Harga Beli / HPP', angka: true)),
+        Expanded(child: _input(_hppC, 'Harga Beli / HPP', uang: true)),
         const SizedBox(width: 8),
-        Expanded(child: _input(_jualUmumC, 'Jual Umum', angka: true)),
+        Expanded(child: _input(_jualUmumC, 'Jual Umum', uang: true)),
       ]),
       Row(children: [
-        Expanded(child: _input(_jualT1C, 'Jual Tier 1', angka: true)),
+        Expanded(child: _input(_jualT1C, 'Jual Tier 1', uang: true)),
         const SizedBox(width: 8),
-        Expanded(child: _input(_jualT2C, 'Jual Tier 2', angka: true)),
+        Expanded(child: _input(_jualT2C, 'Jual Tier 2', uang: true)),
         const SizedBox(width: 8),
-        Expanded(child: _input(_jualT3C, 'Jual Tier 3', angka: true)),
+        Expanded(child: _input(_jualT3C, 'Jual Tier 3', uang: true)),
       ]),
       Row(children: [
         Expanded(child: _input(_stokAwalC, 'Stok Awal', angka: true)),
@@ -893,7 +913,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
             angka: true, onChanged: (_) => setState(() {})),
       if (!cash)
         _input(_dibayarJualC, 'DP / Dibayar Awal',
-            angka: true,
+            uang: true,
             hint: 'Kosong = belum bayar sama sekali',
             onChanged: (_) => setState(() {})),
       if (sisa > 0) ...[
@@ -963,6 +983,9 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                 productName: e.value.produk.name,
                 unit: e.value.produk.unit,
                 quantity: e.value.qty,
+                // [FIX-NULL] jalur lama membaca conversionFactor.value;
+                // tanpa diisi, nilainya null dan simpan gagal cast double.
+                conversionFactor: const Value(1.0),
                 buyPriceAtTransaction: Value(e.value.produk.buyPrice),
                 tier1Price: e.value.produk.sellPriceTier1,
                 tier2Price: e.value.produk.sellPriceTier2,
@@ -1111,7 +1134,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
             angka: true, onChanged: (_) => setState(() {})),
       if (!cash)
         _input(_dibayarBeliC, 'DP / Dibayar Awal',
-            angka: true,
+            uang: true,
             hint: 'Kosong = belum bayar sama sekali',
             onChanged: (_) => setState(() {})),
       if (sisa > 0) ...[
@@ -1178,6 +1201,8 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                 purchaseId: invoice,
                 productId: e.value.produk.id,
                 quantity: e.value.qty,
+                // [FIX-NULL] sama seperti faktur customer di atas.
+                conversionFactor: const Value(1.0),
                 buyPrice: e.value.harga,
                 subtotal: e.value.subtotal,
               ))
@@ -1213,7 +1238,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
             setState(() {
               _barangMutasi = b;
               _hargaMutasiC.text =
-                  b.buyPrice > 0 ? b.buyPrice.round().toString() : '';
+                  _teksRupiah(b.buyPrice);
               _rakMutasiC.text = b.rackLocation ?? '';
             });
           }
@@ -1261,7 +1286,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
           ),
         ),
       if (_jenisMutasi == 'masuk')
-        _input(_hargaMutasiC, 'Harga Beli / HPP Masuk', angka: true),
+        _input(_hargaMutasiC, 'Harga Beli / HPP Masuk', uang: true),
       if (_jenisMutasi != 'keluar') _input(_rakMutasiC, 'Rak (opsional)'),
       _input(_catatanMutasiC, 'Catatan / Alasan',
           hint: _jenisMutasi == 'keluar' ? 'Rusak / Hilang / Sample' : null),
@@ -1367,6 +1392,44 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
           if (_mode == _Mode.mutasi) ..._formMutasi(),
         ],
       ),
+    );
+  }
+}
+
+
+/// [RUPIAH] Memformat kolom uang sambil diketik, gaya Indonesia:
+/// titik untuk ribuan, koma untuk desimal (maksimal 2 angka sen).
+/// Ketik 1000000 -> tampil 1.000.000; ketik 1500,5 -> 1.500,5.
+/// Nilai bacanya tetap lewat _uang() yang membuang titik dan
+/// mengubah koma jadi titik desimal, jadi logika tidak berubah.
+class _FormatRupiah extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue lama, TextEditingValue baru) {
+    var teks = baru.text.replaceAll(RegExp(r'[^0-9,]'), '');
+    if (teks.isEmpty) return const TextEditingValue(text: '');
+    final koma = teks.indexOf(',');
+    String bulat;
+    String? desimal;
+    if (koma >= 0) {
+      bulat = teks.substring(0, koma).replaceAll(',', '');
+      desimal = teks.substring(koma + 1).replaceAll(',', '');
+      if (desimal.length > 2) desimal = desimal.substring(0, 2);
+    } else {
+      bulat = teks;
+    }
+    bulat = bulat.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    if (bulat.isEmpty) bulat = '0';
+    final buf = StringBuffer();
+    for (var i = 0; i < bulat.length; i++) {
+      if (i > 0 && (bulat.length - i) % 3 == 0) buf.write('.');
+      buf.write(bulat[i]);
+    }
+    if (desimal != null) buf.write(',$desimal');
+    final hasil = buf.toString();
+    return TextEditingValue(
+      text: hasil,
+      selection: TextSelection.collapsed(offset: hasil.length),
     );
   }
 }
