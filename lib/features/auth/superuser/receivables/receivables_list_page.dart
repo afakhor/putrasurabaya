@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
-import 'receivables_dashboard_page.dart'; // <-- INI KUNCINYA, provider ada di sini
+import 'receivables_dashboard_page.dart';
+import 'package:ud_putra_kasir/core/utils/format_rupiah.dart'; // <-- INI KUNCINYA, provider ada di sini
 
 class ReceivablesListPage extends ConsumerWidget {
   const ReceivablesListPage({super.key});
@@ -61,7 +62,7 @@ class ReceivablesListPage extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('Rp ${r.remainingAmount.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
+                      Text(formatRupiah(r.remainingAmount), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
                       Text('Total: ${r.totalAmount.toStringAsFixed(0)}', style: const TextStyle(fontSize: 10)),
                     ],
                   ),
