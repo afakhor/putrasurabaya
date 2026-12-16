@@ -16,7 +16,7 @@ class PenagihanLunasTemplate extends StatelessWidget {
     final currency = NumberFormat.currency(
       locale: 'id_ID', 
       symbol: 'Rp ', 
-      decimalDigits: 0,
+      decimalDigits: 2,
     );
     final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
 
@@ -59,7 +59,7 @@ class PenagihanTitipTemplate extends StatelessWidget {
     final currency = NumberFormat.currency(
       locale: 'id_ID', 
       symbol: 'Rp ', 
-      decimalDigits: 0,
+      decimalDigits: 2,
     );
     final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
     final historyDateFmt = DateFormat('dd/MM/yy HH:mm');
