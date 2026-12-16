@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
+import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 
 class PurchaseInputPage extends ConsumerStatefulWidget {
   const PurchaseInputPage({super.key});
@@ -22,7 +23,7 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
   String bayarMode = 'TEMPO';
   final dpCtrl = TextEditingController(text: '0');
   File? notaFoto; // OPTIONAL - boleh kosong
-  final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+  final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
 
   Future<void> _pickFoto() async {
     final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 50);
@@ -33,7 +34,7 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
   Widget build(BuildContext context) {
     final db = ref.watch(localDatabaseProvider);
     final total = items.fold(0.0, (p, e) => p + (e.buyPrice.value * e.quantity.value));
-    final dp = double.tryParse(dpCtrl.text) ?? 0;
+    final dp = parseRupiah(dpCtrl.text);
     final sisa = bayarMode == 'CASH' ? 0.0 : bayarMode == 'DP' ? (total - dp).clamp(0, double.infinity).toDouble() : total;
 
     return Scaffold(
@@ -63,7 +64,7 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
         const Divider(),
         const Text('Mode Bayar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
         Row(children: [ _chip('CASH','Lunas'), _chip('TEMPO','Tempo'), _chip('DP','DP') ]),
-        if (bayarMode == 'DP') TextField(controller: dpCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Nominal DP'), onChanged: (_) => setState(() {})),
+        if (bayarMode == 'DP') TextField(controller: dpCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'Nominal DP', prefixText: 'Rp '), onChanged: (_) => setState(() {})),
         const SizedBox(height: 12),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Item', style: TextStyle(fontWeight: FontWeight.bold)), ElevatedButton.icon(icon: const Icon(Icons.add, size: 16), label: const Text('Tambah'), onPressed: () => _addBarang(db))]),
         ...items.map((it) => Card(child: ListTile(dense: true, title: Text('${productCache[it.productId.value]?.name ?? it.productId.value} x${it.quantity.value}', style: const TextStyle(fontSize: 12)), subtitle: Text(fmt.format(it.buyPrice.value * it.quantity.value), style: const TextStyle(fontSize: 10)), trailing: IconButton(icon: const Icon(Icons.delete, size: 18, color: Colors.red), onPressed: () => setState(() => items.remove(it)))))),
@@ -87,13 +88,13 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
     showDialog(context: context, builder: (c) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(title: const Text('Tambah Barang'), content: Column(mainAxisSize: MainAxisSize.min, children: [
       StreamBuilder<List<ProductData>>(stream: db.productDao.watchActiveProducts(), builder: (cc, snap) {
         final all = snap.data ?? [];
-        return Autocomplete<ProductData>(displayStringForOption: (p) => '${p.code} ${p.name}', optionsBuilder: (t) => t.text.isEmpty ? all.take(10) : all.where((p) => p.name.toLowerCase().contains(t.text.toLowerCase()) || (p.code??'').toLowerCase().contains(t.text.toLowerCase())).take(10), onSelected: (p) { setD(() { sel = p; priceCtrl.text = p.buyPrice.toStringAsFixed(0); }); }, fieldViewBuilder: (c2, ctrl, foc, onSub) => TextField(controller: ctrl, focusNode: foc, decoration: const InputDecoration(labelText: 'Ketik Kode/Nama', prefixIcon: Icon(Icons.search))));
+        return Autocomplete<ProductData>(displayStringForOption: (p) => '${p.code} ${p.name}', optionsBuilder: (t) => t.text.isEmpty ? all.take(10) : all.where((p) => p.name.toLowerCase().contains(t.text.toLowerCase()) || (p.code??'').toLowerCase().contains(t.text.toLowerCase())).take(10), onSelected: (p) { setD(() { sel = p; priceCtrl.text = teksRupiahInput(p.buyPrice); }); }, fieldViewBuilder: (c2, ctrl, foc, onSub) => TextField(controller: ctrl, focusNode: foc, decoration: const InputDecoration(labelText: 'Ketik Kode/Nama', prefixIcon: Icon(Icons.search))));
       }),
-      Row(children: [Expanded(child: TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Qty'))), const SizedBox(width: 8), Expanded(child: TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Harga Beli')))]),
+      Row(children: [Expanded(child: TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Qty'))), const SizedBox(width: 8), Expanded(child: TextField(controller: priceCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'Harga Beli', prefixText: 'Rp ')))]),
     ]), actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Batal')), ElevatedButton(onPressed: () { 
       if (sel==null) return; 
       final q = double.tryParse(qtyCtrl.text)??0; 
-      final pr = double.tryParse(priceCtrl.text)??0; 
+      final pr = parseRupiah(priceCtrl.text); 
       if (q<=0||pr<=0) return; 
       setState(() { 
         productCache[sel!.id]=sel!; 
@@ -135,10 +136,10 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
         ),
         itemPembelian: items,
       );
-      if (bayarMode == 'DP' && (double.tryParse(dpCtrl.text)??0) >0) {
+      if (bayarMode == 'DP' && parseRupiah(dpCtrl.text) >0) {
         final payable = await (db.select(db.payables)..where((t) => t.purchaseId.equals(id))).getSingleOrNull();
         if (payable != null) {
-          await db.payablesDao.bayarAngsuranHutang(payableId: payable.id, nominalBayar: double.parse(dpCtrl.text), paymentMethod: 'DP CASH', notes: 'DP awal $id');
+          await db.payablesDao.bayarAngsuranHutang(payableId: payable.id, nominalBayar: parseRupiah(dpCtrl.text), paymentMethod: 'DP CASH', notes: 'DP awal $id');
         }
       }
       if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Sukses $id ${notaFoto==null?'(tanpa foto)':'(dengan foto)'}'))); Navigator.pop(context); }
