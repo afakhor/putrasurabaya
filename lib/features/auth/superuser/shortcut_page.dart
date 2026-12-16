@@ -41,7 +41,7 @@ class _ShortcutPageState extends ConsumerState<ShortcutPage> {
 
   @override Widget build(BuildContext context) {
     final db = ref.watch(localDatabaseProvider);
-    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
     final hariIni = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day); // jatuh tempo hari ini belum dianggap lewat
     return Scaffold(
       backgroundColor: Colors.transparent,
