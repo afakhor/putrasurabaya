@@ -18,7 +18,7 @@ class DashboardOwnerPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = ref.watch(financeProvider);
     final risk = ref.watch(riskProvider);
-    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
     final db = ref.watch(localDatabaseProvider);
 
     return Scaffold(
