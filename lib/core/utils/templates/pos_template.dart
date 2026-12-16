@@ -13,7 +13,7 @@ class PosReceiptTemplate extends StatelessWidget {
     final currencyFormatter = NumberFormat.currency(
       locale: 'id_ID', 
       symbol: 'Rp ', 
-      decimalDigits: 0
+      decimalDigits: 2
     );
     final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
 
