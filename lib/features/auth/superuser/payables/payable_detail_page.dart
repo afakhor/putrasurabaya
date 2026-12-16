@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/database/daos/payables_dao.dart';
+import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 
 class PayableDetailPage extends ConsumerStatefulWidget {
   final PayableData payable;
@@ -17,7 +18,7 @@ class _PayableDetailPageState extends ConsumerState<PayableDetailPage> {
   Widget build(BuildContext context) {
     final db = ref.watch(localDatabaseProvider);
     final dao = ref.watch(payablesDaoProvider);
-    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
     final invNo = widget.payable.purchaseId ?? widget.payable.id;
 
     return Scaffold(
@@ -76,9 +77,9 @@ class _PayableDetailPageState extends ConsumerState<PayableDetailPage> {
 
   void _bayarDialog(String invNo) {
     final ctrl = TextEditingController();
-    showDialog(context: context, builder: (c) => AlertDialog(title: Text('Bayar $invNo'), content: TextField(controller: ctrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Nominal', prefixText: 'Rp ')), actions: [
+    showDialog(context: context, builder: (c) => AlertDialog(title: Text('Bayar $invNo'), content: TextField(controller: ctrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'Nominal', prefixText: 'Rp ')), actions: [
       TextButton(onPressed: () => Navigator.pop(c), child: const Text('Batal')),
-      ElevatedButton(onPressed: () async { final nom = double.tryParse(ctrl.text) ?? 0; if (nom <= 0) return; await ref.read(localDatabaseProvider).onPayablePaid(invoiceNo: invNo, amount: nom, userId: 'owner-01'); if (mounted) Navigator.pop(c); }, child: const Text('Bayar')),
+      ElevatedButton(onPressed: () async { final nom = parseRupiah(ctrl.text); if (nom <= 0) return; await ref.read(localDatabaseProvider).onPayablePaid(invoiceNo: invNo, amount: nom, userId: 'owner-01'); if (mounted) Navigator.pop(c); }, child: const Text('Bayar')),
     ]));
   }
 }
