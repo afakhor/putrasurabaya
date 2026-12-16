@@ -7,7 +7,7 @@ class AgingChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat.compactCurrency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
     final aging = summary['aging'] as Map<String,double>? ?? const {};
     final belumJt = aging['belum_jt'] ?? 0;
     final t30 = aging['telat_30'] ?? 0;
