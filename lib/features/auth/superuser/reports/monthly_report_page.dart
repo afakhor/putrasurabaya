@@ -42,7 +42,7 @@ class MonthlyReportPage extends ConsumerWidget {
   @override Widget build(BuildContext context, WidgetRef ref) {
     final filter=ref.watch(monthlyFilterProvider);
     final data=ref.watch(monthlyReportProvider);
-    final fmt=NumberFormat.currency(locale:'id_ID',symbol:'Rp ',decimalDigits:0);
+    final fmt=NumberFormat.currency(locale:'id_ID',symbol:'Rp ',decimalDigits: 2);
     final df=DateFormat('dd MMM yyyy','id_ID');
     return Scaffold(
       appBar: AppBar(title: const Text('Laporan Real-Time Dari Awal'), backgroundColor: Colors.indigo.shade700),
