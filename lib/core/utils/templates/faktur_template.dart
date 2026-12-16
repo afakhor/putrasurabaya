@@ -13,7 +13,7 @@ class FakturUnpaidTemplate extends StatelessWidget {
     final currencyFormatter = NumberFormat.currency(
       locale: 'id_ID', 
       symbol: 'Rp ', 
-      decimalDigits: 0,
+      decimalDigits: 2,
     );
     final dateFormatter = DateFormat('dd/MM/yyyy');
 
