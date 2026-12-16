@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'receivables_input_page.dart';
+import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 
 // Provider tanpa type spesifik biar gak error ReceivableWithCustomer
 final activeReceivablesStreamProvider = StreamProvider((ref) {
@@ -36,7 +37,7 @@ class ReceivablesDashboardPage extends ConsumerWidget {
             children: [
               FutureBuilder<double>(
                 future: db.receivablesDao.getTotalActiveReceivableAmount(),
-                builder: (_, s) => Card(color: Colors.red.shade50, child: ListTile(title: const Text('TOTAL UANG NYANGKUT', style: TextStyle(fontWeight: FontWeight.bold)), subtitle: Text('Rp ${s.data??0}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.red)))),
+                builder: (_, s) => Card(color: Colors.red.shade50, child: ListTile(title: const Text('TOTAL UANG NYANGKUT', style: TextStyle(fontWeight: FontWeight.bold)), subtitle: Text(formatRupiah(s.data??0), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.red)))),
               ),
               const SizedBox(height: 12),
               const Text('Aging Piutang (hari telat dari jatuh tempo)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
@@ -58,7 +59,7 @@ class ReceivablesDashboardPage extends ConsumerWidget {
                       return Card(child: ListTile(
                         title: Text('${r.invoiceNo} - ${cust?.name?? r.customerName}'),
                         subtitle: Text('Umur: ${r.umurNgendap} hari | ${r.kenapaNgendap}'),
-                        trailing: Text('Rp ${r.remainingAmount}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        trailing: Text(formatRupiah(r.remainingAmount), style: const TextStyle(fontWeight: FontWeight.bold)),
                       ));
                     }).toList(),
                   );
@@ -74,6 +75,6 @@ class ReceivablesDashboardPage extends ConsumerWidget {
   }
 
   Widget _agingCard(String title, double amount, Color color) {
-    return Expanded(child: Card(color: color.withOpacity(0.1), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)), const SizedBox(height: 4), Text('Rp ${amount.toStringAsFixed(0)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color))]))));
+    return Expanded(child: Card(color: color.withOpacity(0.1), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)), const SizedBox(height: 4), Text(formatRupiah(amount), style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color))]))));
   }
 }
