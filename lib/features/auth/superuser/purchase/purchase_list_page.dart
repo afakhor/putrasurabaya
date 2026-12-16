@@ -14,7 +14,7 @@ class _PurchaseListPageState extends ConsumerState<PurchaseListPage> {
   String keyword = '';
   DateTime? filterDate;
   String statusFilter = 'Semua';
-  final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+  final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
 
   @override
   Widget build(BuildContext context) {
