@@ -26,7 +26,7 @@ class DailyReportPage extends ConsumerWidget {
   @override Widget build(BuildContext context, WidgetRef ref) {
     final range = ref.watch(reportDateProvider);
     final report = ref.watch(dailyReportProvider);
-    final f = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final f = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
     return Scaffold(
       appBar: AppBar(title: const Text('Laporan Harian Real-Time'), backgroundColor: Colors.indigo, actions:[
         IconButton(icon: const Icon(Icons.date_range), onPressed: () async {
