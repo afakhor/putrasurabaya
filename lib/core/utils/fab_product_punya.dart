@@ -562,7 +562,7 @@ class _QuartFabProductState extends ConsumerState<QuartFabProduct>
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                       content: Text(
-                          'Harga SKU ${skuCtrl.text} diperbarui ke Rp ${priceCtrl.text}')),
+                          'Harga SKU ${skuCtrl.text} diperbarui ke ${formatRupiah(parseRupiah(priceCtrl.text))}')),
                 );
                 Navigator.pop(ctx);
               }

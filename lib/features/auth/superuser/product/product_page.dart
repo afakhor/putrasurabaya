@@ -23,6 +23,10 @@ class ProductPage extends ConsumerStatefulWidget {
 class _ProductPageState extends ConsumerState<ProductPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   Timer? _debounce;
+  // [KATALOG-FAB] mode log terpilih dari FAB; null = katalog saja.
+  String? _mode;
+  String? _terpilihId;
+  String _filter = 'Semua';
 
   @override
   void dispose() {
@@ -165,6 +169,195 @@ class _ProductPageState extends ConsumerState<ProductPage> {
     }
   }
 
+  String _umur(DateTime t) {
+    final hari = DateTime.now().difference(DateTime(t.year, t.month, t.day)).inDays;
+    return hari <= 0 ? 'hari ini' : '$hari hari lalu';
+  }
+
+  String _tgl(DateTime t) =>
+      '${t.day}/${t.month}/${t.year} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  // [KATALOG-FAB] Semua log jenis terpilih dari data asli, urut
+  // ascending nama lalu waktu. Barang terpilih menyaring log-nya.
+  Future<List<(String, String, DateTime)>> _muatLog() async {
+    final db = ref.read(localDatabaseProvider);
+    final hasil = <(String, String, DateTime)>[];
+    if (_mode == 'Customer') {
+      final items = await (db.select(db.transactionItems)
+            ..where((t) => _terpilihId == null
+                ? const Constant(true)
+                : t.productId.equals(_terpilihId!)))
+          .get();
+      for (final it in items) {
+        final trx = await (db.select(db.transactions)
+              ..where((t) => t.id.equals(it.transactionId)))
+            .getSingleOrNull();
+        if (trx == null) continue;
+        var nama = 'Umum';
+        if (trx.customerId != null) {
+          final c = await (db.select(db.customers)
+                ..where((t) => t.id.equals(trx.customerId!)))
+              .getSingleOrNull();
+          if (c != null) nama = c.name;
+        }
+        hasil.add((nama,
+            '${it.productName} x${it.quantity} • ${formatRupiah(it.subtotal)} • ${trx.invoiceNo}',
+            trx.date));
+      }
+    } else if (_mode == 'Supplier') {
+      final items = await (db.select(db.purchaseItems)
+            ..where((t) => _terpilihId == null
+                ? const Constant(true)
+                : t.productId.equals(_terpilihId!)))
+          .get();
+      for (final it in items) {
+        final pur = await (db.select(db.purchases)
+              ..where((t) => t.id.equals(it.purchaseId)))
+            .getSingleOrNull();
+        if (pur == null) continue;
+        final sup = await (db.select(db.suppliers)
+              ..where((t) => t.id.equals(pur.supplierId)))
+            .getSingleOrNull();
+        final prod = await db.productDao.getProductById(it.productId);
+        hasil.add((sup?.name ?? '-',
+            '${prod?.name ?? it.productId} x${it.quantity} • ${formatRupiah(it.subtotal)} • ${pur.invoiceNo}',
+            pur.date));
+      }
+    } else if (_mode == 'Mutasi') {
+      final muts = await (db.select(db.stockMutations)
+            ..where((t) => _terpilihId == null
+                ? const Constant(true)
+                : t.productId.equals(_terpilihId!)))
+          .get();
+      for (final m in muts) {
+        final prod = await db.productDao.getProductById(m.productId);
+        hasil.add(('${m.type} • ${m.referenceNo ?? '-'}',
+            '${prod?.name ?? m.productId} ${m.quantity > 0 ? '+' : ''}${m.quantity} • stok ${m.stockBefore} -> ${m.stockAfter}',
+            m.date));
+      }
+    }
+    hasil.sort((a, b) {
+      final n = a.$1.toLowerCase().compareTo(b.$1.toLowerCase());
+      return n != 0 ? n : a.$3.compareTo(b.$3);
+    });
+    return hasil;
+  }
+
+  Widget _kotakInfoLog(List<ProductData> semua) {
+    final terpilih = semua.where((p) => p.id == _terpilihId).firstOrNull;
+    if (_mode == null && terpilih == null) return const SizedBox.shrink();
+    // [KATALOG-FAB] Info/log di panel bawah melayang (bisa digeser),
+    // katalog di belakangnya tetap utuh dan bisa di-scroll.
+    return DraggableScrollableSheet(
+      initialChildSize: 0.42,
+      minChildSize: 0.18,
+      maxChildSize: 0.85,
+      builder: (ctx, scrollCtrl) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+          boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12)],
+        ),
+        child: ListView(
+          controller: scrollCtrl,
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 90),
+          children: [
+            Center(
+                child: Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(3)))),
+            const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_mode == null ? 'Info Barang' : 'Info $_mode',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              if (terpilih != null)
+                Text('${terpilih.name} • SKU ${terpilih.code ?? '-'} • '
+                    'Stok ${terpilih.stock} ${terpilih.unit} • '
+                    'Jual ${formatRupiah(terpilih.sellPriceGeneral > 0 ? terpilih.sellPriceGeneral : terpilih.sellPrice)} • '
+                    'HPP ${formatRupiah(terpilih.buyPrice)}')
+              else
+                const Text('Belum pilih barang — tap barang di katalog untuk menyaring log.'),
+              if (terpilih != null)
+                Row(children: [
+                  TextButton(
+                      onPressed: () => _openForm(context, product: terpilih),
+                      child: const Text('EDIT HARGA')),
+                  TextButton(
+                      onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  KartuStockPage(productId: terpilih.id))),
+                      child: const Text('KARTU STOCK')),
+                ]),
+            ]),
+          ),
+        ),
+        if (_mode != null)
+          FutureBuilder<List<(String, String, DateTime)>>(
+            future: _muatLog(),
+            builder: (ctx, snap) {
+              final logs = snap.data ?? const [];
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            'Semua Log $_mode${terpilih != null ? ' • ${terpilih.name}' : ''} (${logs.length})',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        if (snap.connectionState == ConnectionState.waiting)
+                          const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: CircularProgressIndicator())
+                        else if (logs.isEmpty)
+                          const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Text('Belum ada log.'))
+                        else
+                          for (final l in logs)
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(l.$1,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13)),
+                              subtitle: Text(l.$2,
+                                  style: const TextStyle(fontSize: 12)),
+                              trailing: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(_tgl(l.$3),
+                                      style: const TextStyle(fontSize: 11)),
+                                  Text(_umur(l.$3),
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                      ]),
+                ),
+              );
+            },
+          ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = ref.watch(searchQueryProvider);
@@ -176,18 +369,24 @@ class _ProductPageState extends ConsumerState<ProductPage> {
         error: (e, s) => Center(child: Text('Error DB: $e')),
         data: (raw) {
           var filtered = raw.where((p) {
+            if (_filter == 'Stok Ada' && p.stock <= 0) return false;
+            if (_filter == 'Stok Nipis' && p.stock > p.minStock) return false;
             if (query.isEmpty) return true;
             return p.name.toLowerCase().contains(query) || (p.code?? '').toLowerCase().contains(query);
           }).toList();
           return Column(children: [
             Container(color: Colors.white, padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: TextField(controller: _searchCtrl, onChanged: _onSearchChanged, decoration: InputDecoration(hintText: 'Cari Perkakas / SKU...', prefixIcon: const Icon(Icons.search, color: Color(0xFF00A65A)), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), filled: true, fillColor: const Color(0xFFF5F5F5)))),
+            Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Wrap(spacing: 6, children: [
+              for (final f in const ['Semua', 'Stok Ada', 'Stok Nipis'])
+                ChoiceChip(label: Text(f), selected: _filter == f, onSelected: (_) => setState(() => _filter = f)),
+            ])),
             if (filtered.isEmpty) const Expanded(child: Center(child: Text('Belum ada produk')))
-            else Expanded(child: GridView.builder(padding: const EdgeInsets.fromLTRB(10, 8, 10, 90), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 0.60, crossAxisSpacing: 10, mainAxisSpacing: 10), itemCount: filtered.length, itemBuilder: (c, i) {
+            else Expanded(child: Stack(children: [GridView.builder(padding: EdgeInsets.fromLTRB(10, 8, 10, (_mode != null || _terpilihId != null) ? 340 : 90), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 0.60, crossAxisSpacing: 10, mainAxisSpacing: 10), itemCount: filtered.length, itemBuilder: (c, i) {
               final p = filtered[i];
               final db = ref.watch(localDatabaseProvider);
               return StreamBuilder<List<ProductAssetData>>(stream: (db.select(db.productAssets)..where((t) => t.productId.equals(p.id) & t.isPrimary.equals(true))).watch(), builder: (ctx, snapAsset) {
                 final asset = (snapAsset.data!= null && snapAsset.data!.isNotEmpty)? snapAsset.data!.first : null;
-                return app_config.GlassCard(padding: EdgeInsets.zero, radius: 16, onTap: () => _showStockDetail(p), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                return app_config.GlassCard(padding: EdgeInsets.zero, radius: 16, onTap: () => setState(() => _terpilihId = _terpilihId == p.id ? null : p.id), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Stack(children: [
                     _imageOrText(p, asset),
                     Positioned(top: 6, right: 6, child: InkWell(onTap: () => _uploadImage(p), child: Container(padding: const EdgeInsets.all(5), decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.camera_alt, color: Colors.white, size: 14)))),
@@ -214,11 +413,17 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   ]))),
                 ]));
               });
-            })),
+            }), _kotakInfoLog(raw)])),
           ]);
         },
       ),
-      floatingActionButton: MasterFabPerkakas(onOpenForm: (ctx, {product}) => _openForm(ctx, product: product)),
+      floatingActionButton: MasterFabPerkakas(onPilih: (mode) => setState(() {
+        _mode = mode;
+        if (mode == null) {
+          _terpilihId = null;
+          _filter = 'Semua';
+        }
+      })),
     );
   }
 }

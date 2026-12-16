@@ -126,7 +126,7 @@ class MasterDataPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final menus = [
       {'title': 'FORM\nSATU PINTU', 'subtitle': 'Barang/Customer/Supplier/Mutasi', 'icon': Icons.edit_note_rounded, 'color': Colors.green.shade800, 'type': 'page', 'page': const FormSatuPintuPage()},
-      {'title': 'Produk\n24 Kategori', 'subtitle': 'Master + FAB', 'icon': Icons.handyman_rounded, 'color': Colors.orange.shade700, 'type': 'page', 'page': const ProductPage()},
+      {'title': 'Katalog\nBarang', 'subtitle': 'Katalog + FAB', 'icon': Icons.menu_book_rounded, 'color': Colors.orange.shade700, 'type': 'page', 'page': const ProductPage()},
       {'title': 'PIUTANG\nCUSTOMER', 'subtitle': 'INV-XXX + MERAH', 'icon': Icons.credit_score_rounded, 'color': Colors.green.shade700, 'type': 'piutang', 'page': null},
       {'title': 'HUTANG\nSUPPLIER', 'subtitle': 'Dashboard + List', 'icon': Icons.request_quote_rounded, 'color': Colors.red.shade700, 'type': 'hutang', 'page': null},
       {'title': 'PERSEDIAAN\nIPOS 5', 'subtitle': '6 Modul Lengkap', 'icon': Icons.inventory_rounded, 'color': Colors.blue.shade700, 'type': 'persediaan', 'page': null},

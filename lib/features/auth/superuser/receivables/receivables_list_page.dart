@@ -63,7 +63,7 @@ class ReceivablesListPage extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(formatRupiah(r.remainingAmount), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
-                      Text('Total: ${r.totalAmount.toStringAsFixed(0)}', style: const TextStyle(fontSize: 10)),
+                      Text('Total: ${formatRupiah(r.totalAmount)}', style: const TextStyle(fontSize: 10)),
                     ],
                   ),
                 ),
