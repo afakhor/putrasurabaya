@@ -4,7 +4,8 @@ import 'package:screenshot/screenshot.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 // Import model Anda
-import 'package:ud_putra_kasir/features/pos/pos_state.dart'; 
+import 'package:ud_putra_kasir/features/pos/pos_state.dart';
+import 'package:ud_putra_kasir/core/utils/format_rupiah.dart'; 
 
 // ===========================================================================
 // 1. ENGINE: GENERATOR (Captures Widget as Image)
@@ -85,10 +86,10 @@ class PosReceiptTemplate extends StatelessWidget {
       children: [
         const Text("STRUK KASIR", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
         const Divider(),
-        ...cart.items.map((it) => StrukRow("${it.productName} x ${it.quantity}", "Rp ${it.subtotal}")),
+        ...cart.items.map((it) => StrukRow("${it.productName} x ${it.quantity}", formatRupiah(it.subtotal))),
         const Divider(),
-        StrukRow("TOTAL:", "Rp ${cart.total}", isBold: true),
-        if (cart.paymentMethod == 'cash') StrukRow("KEMBALI:", "Rp ${cart.change}"),
+        StrukRow("TOTAL:", formatRupiah(cart.total), isBold: true),
+        if (cart.paymentMethod == 'cash') StrukRow("KEMBALI:", formatRupiah(cart.change)),
       ],
     );
   }
@@ -109,7 +110,7 @@ class FakturUnpaidTemplate extends StatelessWidget {
         const Divider(),
         // ... (Loop item faktur di sini)
         const Divider(),
-        StrukRow("TOTAL TAGIHAN:", "Rp ${data.total}", isBold: true),
+        StrukRow("TOTAL TAGIHAN:", formatRupiah(data.total), isBold: true),
       ],
     );
   }
