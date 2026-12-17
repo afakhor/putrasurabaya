@@ -26,6 +26,11 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
     final query = select(receivables).join([leftOuterJoin(customers, customers.id.equalsExp(receivables.customerId))])..where(receivables.status.isNotIn([DebtStatus.paid, DebtStatus.lunas]))..orderBy([OrderingTerm.asc(receivables.dueDate)]);
     return query.watch().map((rows) => rows.map((row) => ReceivableWithCustomer(receivable: row.readTable(receivables), customer: row.readTableOrNull(customers))).toList());
   }
+  // [SATU-HALAMAN] Semua piutang, lunas maupun belum, untuk review grade.
+  Stream<List<ReceivableWithCustomer>> watchSemuaReceivables() {
+    final query = select(receivables).join([leftOuterJoin(customers, customers.id.equalsExp(receivables.customerId))])..orderBy([OrderingTerm.desc(receivables.createdAt)]);
+    return query.watch().map((rows) => rows.map((row) => ReceivableWithCustomer(receivable: row.readTable(receivables), customer: row.readTableOrNull(customers))).toList());
+  }
   Stream<List<ReceivableWithCustomer>> searchReceivables(String queryText) {
     if (queryText.trim().isEmpty) return watchActiveReceivables();
     final cleanQuery = '%${queryText.trim().toLowerCase()}%';

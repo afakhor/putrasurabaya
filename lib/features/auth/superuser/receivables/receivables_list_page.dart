@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/filter_cari_tanggal.dart';
+import '../widgets/cermin_arus.dart';
 import 'receivable_detail_page.dart';
-import 'receivables_dashboard_page.dart';
 
-// [PIUTANG] Daftar piutang: cari auto-complete, filter status dan
-// tanggal/range jatuh tempo, tap masuk detail untuk terima bayaran.
+// [SATU-HALAMAN] Piutang Customer: ringkasan + grafik aging + daftar
+// SEMUA piutang (lunas dan belum) untuk review grade customer.
+// Piutang lahir dari faktur Kasir Terpadu, tidak ada input manual.
 class ReceivablesListPage extends ConsumerStatefulWidget {
   const ReceivablesListPage({super.key});
   @override
@@ -26,16 +27,84 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final listAsync = ref.watch(activeReceivablesStreamProvider);
+    final db = ref.watch(localDatabaseProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Daftar Piutang Customer'),
+        title: const Text('Piutang Customer'),
         backgroundColor: Colors.orange.shade700,
       ),
-      body: listAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Error $err')),
-        data: (semua) {
+      body: StreamBuilder(
+        stream: db.receivablesDao.watchSemuaReceivables(),
+        builder: (ctx, snap) {
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final semua = snap.data!;
+          final belum = semua
+              .where((e) => e.receivable.remainingAmount > 0)
+              .toList();
+          final totalSisa = belum.fold<double>(
+              0, (a, e) => a + e.receivable.remainingAmount);
+          final aging = <String, double>{
+            'belum_jt': 0, 'telat_30': 0, 'telat_45': 0,
+            'telat_60': 0, 'telat_90': 0, 'telat_90plus': 0,
+          };
+          final perCustomer = <String, double>{};
+          for (final e in belum) {
+            final t = _telat(e.receivable);
+            final kunci = t <= 0
+                ? 'belum_jt'
+                : t <= 30
+                    ? 'telat_30'
+                    : t <= 45
+                        ? 'telat_45'
+                        : t <= 60
+                            ? 'telat_60'
+                            : t <= 90
+                                ? 'telat_90'
+                                : 'telat_90plus';
+            aging[kunci] = aging[kunci]! + e.receivable.remainingAmount;
+            final nama =
+                e.customer?.name ?? e.receivable.customerName ?? 'Umum';
+            perCustomer[nama] =
+                (perCustomer[nama] ?? 0) + e.receivable.remainingAmount;
+          }
+          final top5 = Map<String, double>.fromEntries(
+              (perCustomer.entries.toList()
+                    ..sort((a, b) => b.value.compareTo(a.value)))
+                  .take(5));
+          final sekarang = DateTime.now();
+          final perTanggal = <int, double>{};
+          for (final e in belum) {
+            final jt = e.receivable.dueDate;
+            if (jt != null && jt.year == sekarang.year && jt.month == sekarang.month) {
+              perTanggal[jt.day] = (perTanggal[jt.day] ?? 0) + e.receivable.remainingAmount;
+            }
+          }
+          final gradePer = <String, (double, int)>{};
+          for (final e in semua) {
+            final nama = e.customer?.name ?? e.receivable.customerName ?? 'Umum';
+            final lama = gradePer[nama] ?? (0.0, -999);
+            gradePer[nama] = (lama.$1 + e.receivable.remainingAmount,
+                _telat(e.receivable) > lama.$2 && e.receivable.remainingAmount > 0 ? _telat(e.receivable) : lama.$2);
+          }
+          final kotakGrade = (gradePer.entries.toList()
+                ..sort((a, b) => b.value.$1.compareTo(a.value.$1)))
+              .map((e) {
+            final sisa = e.value.$1, telat = e.value.$2;
+            final warna = sisa <= 0
+                ? Colors.blueGrey
+                : telat <= 0
+                    ? const Color(0xFF00A65A)
+                    : telat <= 30
+                        ? const Color(0xFFF9A825)
+                        : telat <= 60
+                            ? const Color(0xFFEF6C00)
+                            : const Color(0xFFB71C1C);
+            return (e.key,
+                sisa <= 0 ? 'Lunas ✓' : '${formatRupiah(sisa)} • ${telat > 0 ? 'telat $telat hari' : 'belum JT'}',
+                sisa, warna);
+          }).toList();
           final saran = <String>{
             for (final e in semua) ...[
               e.customer?.name ?? e.receivable.customerName ?? 'Umum',
@@ -43,7 +112,7 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
             ],
           }.toList()
             ..sort();
-          var list = semua.where((e) {
+          final list = semua.where((e) {
             final r = e.receivable;
             final nama =
                 (e.customer?.name ?? r.customerName ?? 'Umum').toLowerCase();
@@ -61,8 +130,24 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
             }
             if (_filter == 'Lunas') return r.remainingAmount <= 0;
             return true;
-          }).toList();
-          return Column(children: [
+          }).toList()
+            ..sort((a, b) {
+              final ra = a.receivable, rb = b.receivable;
+              final la = ra.remainingAmount <= 0, lb = rb.remainingAmount <= 0;
+              if (la != lb) return la ? 1 : -1;
+              if (!la) return _telat(rb).compareTo(_telat(ra));
+              return rb.createdAt.compareTo(ra.createdAt);
+            });
+          return ListView(children: [
+            DonutAging(aging: aging, total: totalSisa, jumlahBelum: belum.length),
+            KalenderPanas(
+              judul: 'Kalender Tagih — bulan ini',
+              perTanggal: perTanggal,
+              onTapTanggal: (t) => setState(
+                  () => _rentang = DateTimeRange(start: t, end: t)),
+            ),
+            TreemapGrade(judul: 'Grade Customer', kotak: kotakGrade),
+            Top5Batang(judul: 'Top 5 Piutang Customer', perNama: perCustomer),
             Padding(
               padding: const EdgeInsets.all(10),
               child: FilterCariTanggal(
@@ -85,70 +170,66 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
               ]),
             ),
             const SizedBox(height: 8),
-            Expanded(
-              child: list.isEmpty
-                  ? const Center(child: Text('Tidak ada piutang.'))
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(8),
-                      itemCount: list.length,
-                      itemBuilder: (_, i) {
-                        final e = list[i];
-                        final r = e.receivable;
-                        final nama =
-                            e.customer?.name ?? r.customerName ?? 'Umum';
-                        final telat = _telat(r);
-                        final lunas = r.remainingAmount <= 0;
-                        final warna = lunas
-                            ? Colors.blueGrey
-                            : telat <= 0
-                                ? const Color(0xFF00A65A)
-                                : telat <= 30
-                                    ? Colors.amber.shade800
-                                    : telat <= 60
-                                        ? Colors.orange
-                                        : Colors.red;
-                        return Card(
-                          child: ListTile(
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ReceivableDetailPage(
-                                    receivable: r, customerName: nama),
-                              ),
-                            ),
-                            leading: CircleAvatar(
-                              backgroundColor: warna,
-                              child: Text(
-                                  lunas ? '✓' : '${telat > 0 ? telat : 0}d',
-                                  style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold)),
-                            ),
-                            title: Text(nama,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold)),
-                            subtitle: Text(
-                                '${r.invoiceNo ?? r.id} • JT ${r.dueDate?.toString().substring(0, 10) ?? '-'}'
-                                '${lunas ? ' • Lunas' : telat > 0 ? ' • Telat $telat hari' : ' • Belum JT'}',
-                                style: const TextStyle(fontSize: 11)),
-                            trailing: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(formatRupiah(r.remainingAmount),
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.red)),
-                                Text('Total ${formatRupiah(r.totalAmount)}',
-                                    style: const TextStyle(fontSize: 10)),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
+            if (list.isEmpty)
+              const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('Tidak ada piutang.'))),
+            for (final e in list)
+              Builder(builder: (_) {
+                final r = e.receivable;
+                final nama = e.customer?.name ?? r.customerName ?? 'Umum';
+                final telat = _telat(r);
+                final lunas = r.remainingAmount <= 0;
+                final warna = lunas
+                    ? Colors.blueGrey
+                    : telat <= 0
+                        ? const Color(0xFF00A65A)
+                        : telat <= 30
+                            ? Colors.amber.shade800
+                            : telat <= 60
+                                ? Colors.orange
+                                : Colors.red;
+                return Card(
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: ListTile(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ReceivableDetailPage(
+                            receivable: r, customerName: nama),
+                      ),
                     ),
-            ),
+                    leading: CircleAvatar(
+                      backgroundColor: warna,
+                      child: Text(lunas ? '✓' : '${telat > 0 ? telat : 0}d',
+                          style: const TextStyle(
+                              fontSize: 10,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold)),
+                    ),
+                    title: Text(nama,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(
+                        '${r.invoiceNo ?? r.id} • JT ${r.dueDate?.toString().substring(0, 10) ?? '-'}'
+                        '${lunas ? ' • Lunas' : telat > 0 ? ' • Telat $telat hari' : ' • Belum JT'}',
+                        style: const TextStyle(fontSize: 11)),
+                    trailing: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(formatRupiah(r.remainingAmount),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.red)),
+                        Text('Total ${formatRupiah(r.totalAmount)}',
+                            style: const TextStyle(fontSize: 10)),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            const SizedBox(height: 16),
           ]);
         },
       ),

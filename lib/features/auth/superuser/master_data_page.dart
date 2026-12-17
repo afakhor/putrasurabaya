@@ -23,7 +23,6 @@ import 'purchase/purchase_input_page.dart';
 
 // PIUTANG CUSTOMER - RECEIVABLES BARU INV-XXX-CSTMR
 import 'receivables/receivables_dashboard_page.dart';
-import 'receivables/receivables_input_page.dart';
 import 'receivables/receivables_list_page.dart';
 
 // LAPORAN - AUTO SYNC
@@ -68,8 +67,8 @@ class MasterDataPage extends StatelessWidget {
   void _showHutangMenu(BuildContext context) {
     showModalBottomSheet(context: context, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))), builder: (ctx) => SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
       const Text('HUTANG SUPPLIER - ANTI BOCOR', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)), const SizedBox(height: 16),
-      _tile(ctx, Icons.dashboard_rounded, Colors.red.shade700, 'Dashboard Hutang', 'Outstanding + Overdue', const PayablesDashboardPage()),
-      _tile(ctx, Icons.request_quote_rounded, Colors.orange.shade700, 'Daftar Hutang', 'Overdue / Due Soon', const PayablesListPage()),
+      _tile(ctx, Icons.request_quote_rounded, Colors.red.shade700, 'Hutang Supplier', 'Aging + Semua Lunas/Belum', const PayablesListPage()),
+      
     ])));
   }
 
@@ -84,9 +83,8 @@ class MasterDataPage extends StatelessWidget {
   void _showPiutangMenu(BuildContext context) {
     showModalBottomSheet(context: context, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))), builder: (ctx) => SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
       const Text('PIUTANG CUSTOMER - ANTI NGENDOWN', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)), const SizedBox(height: 16),
-      _tile(ctx, Icons.dashboard_rounded, Colors.green.shade700, 'Dashboard Piutang', 'Uang Nyangkut + Aging', const ReceivablesDashboardPage()),
-      _tile(ctx, Icons.add_card_rounded, Colors.blue.shade700, 'Input Piutang Baru', 'Auto INV-XXX-CSTMR', const ReceivablesInputPage()),
-      _tile(ctx, Icons.list_alt_rounded, Colors.orange.shade700, 'Daftar Piutang Aktif', 'JT Hari Ini + MERAH', const ReceivablesListPage()),
+      _tile(ctx, Icons.credit_score_rounded, Colors.green.shade700, 'Piutang Customer', 'Aging + Semua Lunas/Belum', const ReceivablesListPage()),
+      
     ])));
   }
 
