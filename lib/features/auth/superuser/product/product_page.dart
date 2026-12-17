@@ -9,6 +9,8 @@ import '../../../../core/database/local_database.dart';
 import '../../../../core/utils/config.dart' as app_config;
 import '../../../../core/utils/format_rupiah.dart';
 import 'master_fab_perkakas.dart';
+import 'draft_kilat_sheet.dart'; // [DRAFT-KILAT] input cepat di FAB katalog
+import '../../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP
 import 'product_form_provider.dart';
 import '../stock/kartu_stock_page.dart';
 
@@ -148,6 +150,9 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             const SizedBox(width: 8),
             Expanded(child: SizedBox(height: 48, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00A65A)), onPressed: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => KartuStockPage(productId: p.id))); }, child: const Text('KARTU STOCK', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold))))),
           ]),
+          const SizedBox(height: 8),
+          // [DRAFT-KILAT] edit barang lewat draft teks, jalur simpan sama.
+          SizedBox(width: double.infinity, height: 44, child: OutlinedButton.icon(icon: const Icon(Icons.bolt, color: Color(0xFFF9A825)), label: const Text('EDIT KILAT', style: TextStyle(fontWeight: FontWeight.bold)), onPressed: () { Navigator.pop(context); bukaDraftKilat(context, ref.read(localDatabaseProvider), edit: p); })),
         ]),
       ),
     );
@@ -296,6 +301,14 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                               builder: (_) =>
                                   KartuStockPage(productId: terpilih.id))),
                       child: const Text('KARTU STOCK')),
+                  // [DRAFT-KILAT] edit barang terpilih lewat draft teks.
+                  TextButton.icon(
+                      onPressed: () => bukaDraftKilat(
+                          context, ref.read(localDatabaseProvider),
+                          edit: terpilih),
+                      icon: const Icon(Icons.bolt,
+                          size: 16, color: Color(0xFFF9A825)),
+                      label: const Text('EDIT KILAT')),
                 ]),
             ]),
           ),
@@ -417,13 +430,32 @@ class _ProductPageState extends ConsumerState<ProductPage> {
           ]);
         },
       ),
-      floatingActionButton: MasterFabPerkakas(onPilih: (mode) => setState(() {
-        _mode = mode;
-        if (mode == null) {
-          _terpilihId = null;
-          _filter = 'Semua';
-        }
-      })),
+      // [DRAFT-KILAT] tombol petir melayang di atas FAB katalog =
+      // input cepat. Opsi & algoritma FAB lama tetap persis.
+      floatingActionButton: Stack(
+        alignment: Alignment.bottomRight,
+        clipBehavior: Clip.none,
+        children: [
+          MasterFabPerkakas(onPilih: (mode) => setState(() {
+            _mode = mode;
+            if (mode == null) {
+              _terpilihId = null;
+              _filter = 'Semua';
+            }
+          })),
+          Positioned(
+            right: 8,
+            bottom: 72,
+            child: FloatingActionButton.small(
+              heroTag: 'draft_kilat_fab',
+              backgroundColor: const Color(0xFFF9A825),
+              onPressed: () =>
+                  bukaDraftKilat(context, ref.read(localDatabaseProvider)),
+              child: const Icon(Icons.bolt, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -447,7 +479,12 @@ class _FormMasterBarangSheetState extends ConsumerState<FormMasterBarangSheet> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       TextFormField(initialValue: teksRupiahInput(harga), keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: InputDecoration(labelText: label, prefixText: 'Rp ', border: const OutlineInputBorder(), suffixIcon: Container(margin: const EdgeInsets.all(8), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: col.withOpacity(0.15), borderRadius: BorderRadius.circular(8)), child: Text('${margin.toStringAsFixed(1)}%', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: col)))), onChanged: (v) => onChanged(parseRupiah(v))),
       const SizedBox(height: 4),
-      Text('Laba ${formatRupiah(laba)} • Margin ${margin.toStringAsFixed(1)}% • HPP ${formatRupiah(ref.read(productFormProvider).buyPrice)}', style: TextStyle(fontSize: 10, color: col)),
+      // [AUTO%] BEP = HPP x 110%; harga di bawah BEP ditandai merah.
+      Builder(builder: (ctx) {
+        final hpp = ref.read(productFormProvider).buyPrice;
+        final bawah = diBawahBep(harga, hpp);
+        return Text('Laba ${formatRupiah(laba)} • Margin ${margin.toStringAsFixed(1)}% • HPP ${formatRupiah(hpp)}${hpp > 0 ? ' • BEP ${formatRupiah(bepDariHpp(hpp))}' : ''}${bawah ? ' • di bawah BEP' : ''}', style: TextStyle(fontSize: 10, fontWeight: bawah ? FontWeight.bold : FontWeight.normal, color: bawah ? Colors.red.shade700 : col));
+      }),
       const SizedBox(height: 12),
     ]);
   }

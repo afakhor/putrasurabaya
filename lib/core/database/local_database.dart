@@ -82,7 +82,10 @@ class LocalDatabase extends _$LocalDatabase {
   Future<void> prosesPembelianPenyimpanan({required PurchasesCompanion dataPembelian, required List<PurchaseItemsCompanion> itemPembelian}) async {
     await transaction(() async {
       await into(purchases).insert(dataPembelian);
-      for (final item in itemPembelian) { await into(purchaseItems).insert(item); await stockMutationDao.catatMasukDirect(productId: item.productId.value, qtyMasuk: item.quantity.value * item.conversionFactor.value, hargaBeliPerPcs: item.buyPrice.value, refNo: dataPembelian.invoiceNo.value, userId: dataPembelian.userId.value); }
+      // [DRAFT-KILAT] harga beli baris kulak per satuan terpilih (mis.
+      // per dus); HPP rata-rata tetap per satuan dasar -> dibagi faktor.
+      // Faktor 1 = perilaku persis seperti dulu.
+      for (final item in itemPembelian) { await into(purchaseItems).insert(item); await stockMutationDao.catatMasukDirect(productId: item.productId.value, qtyMasuk: item.quantity.value * item.conversionFactor.value, hargaBeliPerPcs: item.conversionFactor.value > 0 ? item.buyPrice.value / item.conversionFactor.value : item.buyPrice.value, refNo: dataPembelian.invoiceNo.value, userId: dataPembelian.userId.value); }
       if (dataPembelian.debtAmount.value > 0) { final sup = await (select(suppliers)..where((t)=> t.id.equals(dataPembelian.supplierId.value))).getSingleOrNull(); await into(payables).insert(PayablesCompanion.insert(id: 'PY-${dataPembelian.id.value}', purchaseId: Value(dataPembelian.id.value), supplierId: Value(dataPembelian.supplierId.value), supplierName: Value(sup?.name), totalAmount: Value(dataPembelian.totalAmount.value), amount: Value(dataPembelian.totalAmount.value), paidAmount: Value(dataPembelian.paidAmount.value), remainingAmount: Value(dataPembelian.debtAmount.value), remaining: Value(dataPembelian.debtAmount.value), dueDate: Value(dataPembelian.dueDate.value?? DateTime.now().add(const Duration(days: 30))), status: const Value('belum_lunas'))); }
     });
   }

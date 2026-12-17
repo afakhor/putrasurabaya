@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../../core/database/local_database.dart';
+import '../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP di samping harga
 
 enum _Mode { barang, fakturCustomer, supplier, mutasi }
 
@@ -35,7 +36,13 @@ class _Baris {
   final ProductData produk;
   final double qty;
   final double harga;
-  const _Baris(this.produk, this.qty, this.harga);
+  // [DRAFT-KILAT] satuan terpilih di dialog baris faktur. Kosong/1 =
+  // satuan dasar, perilaku persis seperti sebelum ada pemilih satuan.
+  final String satuanNama;
+  final double faktor;
+  const _Baris(this.produk, this.qty, this.harga,
+      {this.satuanNama = '', this.faktor = 1});
+  String get namaSatuan => satuanNama.isEmpty ? produk.unit : satuanNama;
   double get subtotal => qty * harga;
 }
 
@@ -607,39 +614,97 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   }
 
   /// Dialog qty + harga untuk satu baris faktur.
+  /// [DRAFT-KILAT] Bila barang punya satuan tambahan (ikat/dus dari
+  /// draft), muncul pemilih satuan: harga baris mengikuti satuan itu
+  /// dan stok bergerak sebesar qty x isi satuan. Barang tanpa satuan
+  /// tambahan: dialog persis seperti dulu.
   Future<_Baris?> _dialogBaris(
-      ProductData p, double hargaAwal, String labelHarga) async {
+      ProductData p, double hargaAwal, String labelHarga,
+      {bool jual = true}) async {
+    final satuanTambahan = await (_db.select(_db.productUnits)
+          ..where((t) => t.productId.equals(p.id)))
+        .get();
+    // Pilihan: satuan dasar dulu, lalu satuan tambahan.
+    // (nama, faktor isi, harga awal per satuan itu)
+    final umum = p.sellPriceGeneral > 0 ? p.sellPriceGeneral : p.sellPrice;
+    final pilihan = <(String, double, double)>[
+      (p.unit, 1, hargaAwal),
+      for (final u in satuanTambahan)
+        if (u.unitName.toLowerCase() != p.unit.toLowerCase())
+          (
+            u.unitName,
+            u.conversion.toDouble(),
+            jual
+                // Harga jual satuan disesuaikan tier customer secara
+                // proporsional dari harga dasar tier yang sedang aktif.
+                ? (u.sellPriceUnit > 0
+                    ? (umum > 0
+                        ? u.sellPriceUnit * hargaAwal / umum
+                        : u.sellPriceUnit)
+                    : hargaAwal * u.conversion)
+                // Kulak: harga beli satuan itu.
+                : (u.buyPriceUnit > 0
+                    ? u.buyPriceUnit
+                    : p.buyPrice * u.conversion),
+          ),
+    ];
+    var terpilih = 0;
     final qtyC = TextEditingController(text: '1');
-    final hargaC = TextEditingController(
-        text: _teksRupiah(hargaAwal));
+    final hargaC = TextEditingController(text: _teksRupiah(hargaAwal));
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(p.name, style: const TextStyle(fontSize: 14)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Stok sekarang: ${p.stock} ${p.unit}',
-              style: const TextStyle(fontSize: 12, color: Colors.grey)),
-          const SizedBox(height: 10),
-          TextField(
-              controller: qtyC,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Qty')),
-          TextField(
-              controller: hargaC,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [_FormatRupiah()],
-              decoration: InputDecoration(
-                  labelText: labelHarga, prefixText: 'Rp ')),
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Batal')),
-          ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Tambah')),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(p.name, style: const TextStyle(fontSize: 14)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Stok sekarang: ${p.stock} ${p.unit}',
+                style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            const SizedBox(height: 10),
+            if (pilihan.length > 1) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(spacing: 6, children: [
+                  for (var i = 0; i < pilihan.length; i++)
+                    ChoiceChip(
+                      label: Text(pilihan[i].$2 == 1
+                          ? pilihan[i].$1
+                          : '${pilihan[i].$1} (isi ${pilihan[i].$2.round()})'),
+                      selected: terpilih == i,
+                      onSelected: (_) => setD(() {
+                        terpilih = i;
+                        hargaC.text = _teksRupiah(pilihan[i].$3);
+                      }),
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextField(
+                controller: qtyC,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                autofocus: true,
+                decoration: InputDecoration(
+                    labelText: pilihan.length > 1
+                        ? 'Qty (${pilihan[terpilih].$1})'
+                        : 'Qty')),
+            TextField(
+                controller: hargaC,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [_FormatRupiah()],
+                decoration: InputDecoration(
+                    labelText: labelHarga, prefixText: 'Rp ')),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Batal')),
+            ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Tambah')),
+          ],
+        ),
       ),
     );
     if (ok != true) return null;
@@ -651,7 +716,8 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       _pesan('Qty dan harga harus lebih dari 0', error: true);
       return null;
     }
-    return _Baris(p, qty, harga);
+    return _Baris(p, qty, harga,
+        satuanNama: pilihan[terpilih].$1, faktor: pilihan[terpilih].$2);
   }
 
   List<Widget> _daftarBaris(List<_Baris> items) {
@@ -668,9 +734,10 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         .map((b) => Card(
               child: ListTile(
                 dense: true,
-                title: Text('${b.produk.name}  x${b.qty}',
+                title: Text(
+                    '${b.produk.name}  x${b.qty}${b.faktor != 1 ? ' ${b.namaSatuan}' : ''}',
                     style: const TextStyle(fontSize: 13)),
-                subtitle: Text('${_rp(b.harga)} / ${b.produk.unit}',
+                subtitle: Text('${_rp(b.harga)} / ${b.namaSatuan}',
                     style: const TextStyle(fontSize: 11)),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(_rp(b.subtotal),
@@ -740,17 +807,23 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         Expanded(child: _input(_rakC, 'Rak')),
       ]),
       Row(children: [
-        Expanded(child: _input(_hppC, 'Harga Beli / HPP', uang: true)),
+        Expanded(child: _input(_hppC, 'Harga Beli / HPP',
+            uang: true, onChanged: (_) => setState(() {}))),
         const SizedBox(width: 8),
-        Expanded(child: _input(_jualUmumC, 'Jual Umum', uang: true)),
+        Expanded(child: _input(_jualUmumC, 'Jual Umum',
+            uang: true, onChanged: (_) => setState(() {}))),
       ]),
       Row(children: [
-        Expanded(child: _input(_jualT1C, 'Jual Tier 1', uang: true)),
+        Expanded(child: _input(_jualT1C, 'Jual Tier 1',
+            uang: true, onChanged: (_) => setState(() {}))),
         const SizedBox(width: 8),
-        Expanded(child: _input(_jualT2C, 'Jual Tier 2', uang: true)),
+        Expanded(child: _input(_jualT2C, 'Jual Tier 2',
+            uang: true, onChanged: (_) => setState(() {}))),
         const SizedBox(width: 8),
-        Expanded(child: _input(_jualT3C, 'Jual Tier 3', uang: true)),
+        Expanded(child: _input(_jualT3C, 'Jual Tier 3',
+            uang: true, onChanged: (_) => setState(() {}))),
       ]),
+      _barisAutoPersen(),
       Row(children: [
         Expanded(child: _input(_stokAwalC, 'Stok Awal', angka: true)),
         const SizedBox(width: 8),
@@ -758,6 +831,51 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       ]),
       _tombolSimpan('SIMPAN BARANG', _simpanBarang),
     ];
+  }
+
+  /// [AUTO%] Persen margin di samping harga form manual. Hanya
+  /// menampilkan persen + penanda BEP (HPP x 110%), tidak mengisi
+  /// harga otomatis. Tier kosong ikut Jual Umum seperti simpan lama.
+  Widget _barisAutoPersen() {
+    final hpp = _uang(_hppC);
+    if (hpp <= 0) return const SizedBox.shrink();
+    final umum = _uang(_jualUmumC);
+    double tier(TextEditingController c) {
+      final v = _uang(c);
+      return v > 0 ? v : umum;
+    }
+
+    Widget persen(String label, double jual) {
+      if (jual <= 0) return const SizedBox.shrink();
+      final bawah = diBawahBep(jual, hpp);
+      return Padding(
+        padding: const EdgeInsets.only(right: 12, bottom: 4),
+        child: Text(
+          '$label ${teksPersen(marginPersen(jual, hpp))}'
+          '${bawah ? ' • di bawah BEP' : ''}',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: bawah ? FontWeight.bold : FontWeight.normal,
+            color: bawah ? Colors.red.shade700 : Colors.grey.shade700,
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Wrap(children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 12, bottom: 4),
+          child: Text('BEP ${_rp(bepDariHpp(hpp))}',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+        ),
+        persen('Umum', umum),
+        persen('Tier 1', tier(_jualT1C)),
+        persen('Tier 2', tier(_jualT2C)),
+        persen('Tier 3', tier(_jualT3C)),
+      ]),
+    );
   }
 
   Future<void> _simpanBarang() async {
@@ -981,11 +1099,14 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                 transactionId: invoice,
                 productId: e.value.produk.id,
                 productName: e.value.produk.name,
-                unit: e.value.produk.unit,
+                // [DRAFT-KILAT] satuan terpilih tercatat apa adanya.
+                unit: e.value.namaSatuan,
                 quantity: e.value.qty,
                 // [FIX-NULL] jalur lama membaca conversionFactor.value;
                 // tanpa diisi, nilainya null dan simpan gagal cast double.
-                conversionFactor: const Value(1.0),
+                // [DRAFT-KILAT] faktor = isi satuan terpilih (1 = dasar),
+                // stok berkurang qty x faktor lewat jalur lama.
+                conversionFactor: Value(e.value.faktor),
                 buyPriceAtTransaction: Value(e.value.produk.buyPrice),
                 tier1Price: e.value.produk.sellPriceTier1,
                 tier2Price: e.value.produk.sellPriceTier2,
@@ -1118,7 +1239,8 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
           onPressed: () async {
             final p = await _pilihBarang();
             if (p == null) return;
-            final baris = await _dialogBaris(p, p.buyPrice, 'Harga Beli');
+            final baris =
+                await _dialogBaris(p, p.buyPrice, 'Harga Beli', jual: false);
             if (baris != null) setState(() => _itemBeli.add(baris));
           },
         ),
@@ -1201,8 +1323,12 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                 purchaseId: invoice,
                 productId: e.value.produk.id,
                 quantity: e.value.qty,
+                // [DRAFT-KILAT] satuan terpilih tercatat apa adanya.
+                unitName: Value(e.value.namaSatuan),
                 // [FIX-NULL] sama seperti faktur customer di atas.
-                conversionFactor: const Value(1.0),
+                // [DRAFT-KILAT] faktor = isi satuan terpilih (1 = dasar),
+                // stok bertambah qty x faktor lewat jalur lama.
+                conversionFactor: Value(e.value.faktor),
                 buyPrice: e.value.harga,
                 subtotal: e.value.subtotal,
               ))
