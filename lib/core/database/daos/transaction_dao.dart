@@ -35,13 +35,29 @@ class TransactionDao extends DatabaseAccessor<LocalDatabase> with _$TransactionD
       
       final items = await (select(transactionItems)..where((ti) => ti.transactionId.equals(transactionId))).get();
       for (final item in items) {
-        await db.stockMutationDao.catatItemMasuk(
-          productId: item.productId,
-          qty: item.quantity * item.conversionFactor,
-          refNo: 'VOID-${tx.invoiceNo}',
-          userId: voidByUserId,
-          notes: 'Void ${tx.invoiceNo}: $reason',
-        );
+        // [PAKET-RAKIT] Void baris paket mengembalikan stok item isinya
+        // per resep, sama seperti saat terjual. Barang biasa seperti dulu.
+        final bahan = await db.paketRakitDao.resepPaket(item.productId);
+        if (bahan.isEmpty) {
+          await db.stockMutationDao.catatItemMasuk(
+            productId: item.productId,
+            qty: item.quantity * item.conversionFactor,
+            refNo: 'VOID-${tx.invoiceNo}',
+            userId: voidByUserId,
+            notes: 'Void ${tx.invoiceNo}: $reason',
+          );
+        } else {
+          final paket = await db.productDao.getProductById(item.productId);
+          for (final b in bahan) {
+            await db.stockMutationDao.catatItemMasuk(
+              productId: b.productId,
+              qty: b.qtyPerPaket * item.quantity * item.conversionFactor,
+              refNo: 'VOID-${tx.invoiceNo}',
+              userId: voidByUserId,
+              notes: 'Void ${tx.invoiceNo} Paket Rakit ${paket?.name ?? item.productId}: $reason',
+            );
+          }
+        }
       }
       await (update(transactions)..where((t) => t.id.equals(transactionId))).write(
         TransactionsCompanion(status: const Value(DebtStatus.voidStatus), notes: Value(reason), updatedAt: Value(DateTime.now()), isSynced: const Value(false)),

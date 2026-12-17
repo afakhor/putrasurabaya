@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/database/tables/product_table.dart';
+import 'package:ud_putra_kasir/core/database/tables/bundle_table.dart'; // [PAKET-RAKIT]
 import 'package:ud_putra_kasir/core/database/tables/stock_mutation_table.dart';
 import 'package:ud_putra_kasir/core/database/tables/audit_log_table.dart';
 import 'package:ud_putra_kasir/core/database/constant/audit_constant.dart';
@@ -29,7 +30,7 @@ class StockMutationType {
 
 enum StockAlert { aman, minus, hppNol, adjustmentLiar, hppLonjak, stokMati }
 
-@DriftAccessor(tables: [Products, StockMutations, AuditLogs, FraudAlerts])
+@DriftAccessor(tables: [Products, StockMutations, AuditLogs, FraudAlerts, ProductBundleItems])
 class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutationDaoMixin {
   StockMutationDao(LocalDatabase db) : super(db);
 
@@ -143,11 +144,30 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
     transaction(()=> _coreMutation(productId: productId, type: StockMutationType.pembelian, qty: qtyMasuk.abs(), hargaBeliMasuk: hargaBeliPerPcs, refNo: refNo, userId: userId, notes: notes));
   Future<void> catatPenjualan({required String productId, required double qty, required String refNo, required String userId, String? customerName, String? paymentStatus, int? tier, double? hargaJual, double? total}) =>
     transaction(()=> _coreMutation(productId: productId, type: StockMutationType.penjualan, qty: -qty.abs(), hargaBeliMasuk: 0, refNo: refNo, userId: userId, customerName: customerName, paymentStatus: paymentStatus, tierHarga: tier, hargaJualDipakai: hargaJual, totalTransaksi: total));
-  Future<void> catatItemMasuk({required String productId, required double qty, double? hargaBeli, required String refNo, required String userId, String? notes, String? newRack}) =>
-    transaction(()=> _coreMutation(productId: productId, type: StockMutationType.masuk, qty: qty.abs(), hargaBeliMasuk: hargaBeli??0, refNo: refNo, userId: userId, notes: notes, newRack: newRack));
-  Future<void> catatItemKeluar({required String productId, required double qty, required String refNo, required String userId, String? notes}) =>
-    transaction(()=> _coreMutation(productId: productId, type: StockMutationType.keluar, qty: -qty.abs(), hargaBeliMasuk: 0, refNo: refNo, userId: userId, notes: notes));
+  // [PAKET-RAKIT] Mutasi manual masuk/keluar/opname untuk baris paket
+  // dicegah: stok paket hidup di item isinya, bukan di baris paket.
+  // Barang biasa tidak berubah perilakunya.
+  Future<void> _tolakBilaPaket(String productId) async {
+    final r = await (select(productBundleItems)
+          ..where((t) => t.bundleProductId.equals(productId))
+          ..limit(1))
+        .getSingleOrNull();
+    if (r != null) {
+      final prod = await (select(products)..where((p) => p.id.equals(productId))).getSingleOrNull();
+      throw Exception('${prod?.name ?? productId} adalah paket; stoknya hidup di item isi. Mutasi manual diarahkan ke bahan isinya, atau jual/kulak paketnya lewat faktur.');
+    }
+  }
+
+  Future<void> catatItemMasuk({required String productId, required double qty, double? hargaBeli, required String refNo, required String userId, String? notes, String? newRack}) async {
+    await _tolakBilaPaket(productId);
+    return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.masuk, qty: qty.abs(), hargaBeliMasuk: hargaBeli??0, refNo: refNo, userId: userId, notes: notes, newRack: newRack));
+  }
+  Future<void> catatItemKeluar({required String productId, required double qty, required String refNo, required String userId, String? notes}) async {
+    await _tolakBilaPaket(productId);
+    return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.keluar, qty: -qty.abs(), hargaBeliMasuk: 0, refNo: refNo, userId: userId, notes: notes));
+  }
   Future<void> catatOpname({required String productId, required double stokFisik, required String refNo, required String userId, String? notes, String? newRack, DateTime? date}) async {
+    await _tolakBilaPaket(productId); // [PAKET-RAKIT]
     final prod = await (select(products)..where((p)=> p.id.equals(productId))).getSingleOrNull(); if(prod==null) return;
     final selisih = stokFisik - prod.stock;
     if(selisih==0 && newRack!=null){ await (update(products)..where((p)=> p.id.equals(productId))).write(ProductsCompanion(rackLocation: Value(newRack))); return; }
@@ -155,8 +175,8 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
     return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.opname, qty: selisih, hargaBeliMasuk: prod.buyPrice, refNo: refNo, userId: userId, notes: notes, newRack: newRack, customDate: date, skipMinus: true));
   }
 
-  Future<void> catatPenjualanDirect({required String productId, required double qty, required String refNo, required String userId, String? customerName, String? paymentStatus, int? tier, double? hargaJual, double? total}) =>
-    _coreMutation(productId: productId, type: StockMutationType.penjualan, qty: -qty.abs(), hargaBeliMasuk: 0, refNo: refNo, userId: userId, customerName: customerName, paymentStatus: paymentStatus, tierHarga: tier, hargaJualDipakai: hargaJual, totalTransaksi: total);
+  Future<void> catatPenjualanDirect({required String productId, required double qty, required String refNo, required String userId, String? customerName, String? paymentStatus, int? tier, double? hargaJual, double? total, String? notes}) =>
+    _coreMutation(productId: productId, type: StockMutationType.penjualan, qty: -qty.abs(), hargaBeliMasuk: 0, refNo: refNo, userId: userId, customerName: customerName, paymentStatus: paymentStatus, tierHarga: tier, hargaJualDipakai: hargaJual, totalTransaksi: total, notes: notes);
 
   Future<void> catatMasukDirect({required String productId, required double qtyMasuk, required double hargaBeliPerPcs, required String refNo, required String userId, String? notes}) =>
     _coreMutation(productId: productId, type: StockMutationType.pembelian, qty: qtyMasuk.abs(), hargaBeliMasuk: hargaBeliPerPcs, refNo: refNo, userId: userId, notes: notes);

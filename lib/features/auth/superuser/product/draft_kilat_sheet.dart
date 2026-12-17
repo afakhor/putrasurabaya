@@ -534,6 +534,9 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
         );
       }
       await _tulisVarianSatuan(id, d, kode);
+      // [PAKET-RAKIT] Edit kilat paket tidak menyentuh resep; HPP baris
+      // paket dikembalikan ke HPP resep (bukan angka # di draft).
+      if (edit != null) await db.paketRakitDao.sinkronHppPaket(id);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);

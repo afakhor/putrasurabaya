@@ -19,6 +19,7 @@ import 'package:drift/drift.dart' hide Column;
 import '../../../core/database/local_database.dart';
 import '../../../core/security/paten_guard.dart'; // [PENGAMAN-OFFLINE] cek tersebar
 import '../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP di samping harga
+import '../../../core/database/daos/paket_rakit_dao.dart'; // [PAKET-RAKIT] info paket
 
 enum _Mode { barang, fakturCustomer, supplier, mutasi }
 
@@ -415,18 +416,49 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                         ]),
                       );
                     }
-                    return ListView.builder(
-                      itemCount: list.length,
-                      itemBuilder: (c, i) {
-                        final p = list[i];
-                        return ListTile(
-                          dense: true,
-                          title: Text(p.name,
-                              style: const TextStyle(fontSize: 13)),
-                          subtitle: Text(
-                              '${p.code ?? '-'} • Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
-                              style: const TextStyle(fontSize: 11)),
-                          onTap: () => Navigator.pop(ctx, p),
+                    // [PAKET-RAKIT] Paket tampil dengan tanda PAKET dan
+                    // stok bisa-berapa-paket dari bahan terkecil; HPP-nya
+                    // HPP resep. Barang biasa persis seperti dulu.
+                    return FutureBuilder<Map<String, InfoPaket>>(
+                      future: _db.paketRakitDao.infoSemuaPaket(semua),
+                      builder: (c, snapInfo) {
+                        final infoPaket = snapInfo.data ?? const {};
+                        return ListView.builder(
+                          itemCount: list.length,
+                          itemBuilder: (c, i) {
+                            final p = list[i];
+                            final info = infoPaket[p.id];
+                            return ListTile(
+                              dense: true,
+                              title: Row(children: [
+                                Flexible(
+                                    child: Text(p.name,
+                                        style: const TextStyle(fontSize: 13),
+                                        overflow: TextOverflow.ellipsis)),
+                                if (info != null) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                        color: Colors.purple.shade700,
+                                        borderRadius: BorderRadius.circular(4)),
+                                    child: const Text('PAKET',
+                                        style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
+                              ]),
+                              subtitle: Text(
+                                  info != null
+                                      ? '${p.code ?? '-'} • Bisa ${info.bisaPaket} paket • HPP resep ${_rp(info.hppResep)}'
+                                      : '${p.code ?? '-'} • Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
+                                  style: const TextStyle(fontSize: 11)),
+                              onTap: () => Navigator.pop(ctx, p),
+                            );
+                          },
                         );
                       },
                     );
@@ -660,6 +692,11 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   Future<_Baris?> _dialogBaris(
       ProductData p, double hargaAwal, String labelHarga,
       {bool jual = true}) async {
+    // [PAKET-RAKIT] Paket: stok tampil bisa-berapa-paket; harga kulak
+    // awal mengikuti HPP resep terkini.
+    final infoPaket = await _db.paketRakitDao.infoPaket(p.id);
+    final hargaMulai =
+        (!jual && infoPaket != null) ? infoPaket.hppResep : hargaAwal;
     final satuanTambahan = await (_db.select(_db.productUnits)
           ..where((t) => t.productId.equals(p.id)))
         .get();
@@ -667,7 +704,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     // (nama, faktor isi, harga awal per satuan itu)
     final umum = p.sellPriceGeneral > 0 ? p.sellPriceGeneral : p.sellPrice;
     final pilihan = <(String, double, double)>[
-      (p.unit, 1, hargaAwal),
+      (p.unit, 1, hargaMulai),
       for (final u in satuanTambahan)
         if (u.unitName.toLowerCase() != p.unit.toLowerCase())
           (
@@ -689,14 +726,17 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     ];
     var terpilih = 0;
     final qtyC = TextEditingController(text: '1');
-    final hargaC = TextEditingController(text: _teksRupiah(hargaAwal));
+    final hargaC = TextEditingController(text: _teksRupiah(hargaMulai));
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
           title: Text(p.name, style: const TextStyle(fontSize: 14)),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Stok sekarang: ${p.stock} ${p.unit}',
+            Text(
+                infoPaket != null
+                    ? 'PAKET • Bisa ${infoPaket.bisaPaket} paket dari bahan • HPP resep ${_rp(infoPaket.hppResep)}'
+                    : 'Stok sekarang: ${p.stock} ${p.unit}',
                 style: const TextStyle(fontSize: 12, color: Colors.grey)),
             const SizedBox(height: 10),
             if (pilihan.length > 1) ...[
@@ -1401,6 +1441,13 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
             : '${p.name} • Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
         () async {
           final b = await _pilihBarang();
+          if (b != null && await _db.paketRakitDao.apakahPaket(b.id)) {
+            // [PAKET-RAKIT] Stok paket hidup di bahan isinya.
+            _pesan(
+                '${b.name} adalah paket; mutasi manual diarahkan ke item isinya. Jual/kulak paket lewat faktur.',
+                error: true);
+            return;
+          }
           if (b != null) {
             setState(() {
               _barangMutasi = b;
