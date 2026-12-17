@@ -1365,7 +1365,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Form Satu Pintu',
+        title: const Text('Kasir Terpadu',
             style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: const Color(0xFF00A65A),
         foregroundColor: Colors.white,

@@ -114,6 +114,16 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
         'telat_90plus': sumWhere((p)=> p.daysOverdue >90),
       },
       'countOverdue7': outstanding.where((p)=> p.daysOverdue >7).length,
+      'top5Supplier': () {
+        final per = <String, double>{};
+        for (final p in outstanding) {
+          per[p.supplierName ?? '-'] =
+              (per[p.supplierName ?? '-'] ?? 0) + p.remainingAmount;
+        }
+        final urut = per.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+        return Map<String, double>.fromEntries(urut.take(5));
+      }(),
     };
   }
 

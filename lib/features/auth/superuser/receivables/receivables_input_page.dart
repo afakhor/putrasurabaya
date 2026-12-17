@@ -64,6 +64,8 @@ class _ReceivablesInputPageState extends ConsumerState<ReceivablesInputPage> {
             const SizedBox(height: 12),
             salesAsync.when(data: (list) => DropdownButtonFormField<UserData>(value: _selectedSales, decoration: const InputDecoration(labelText: 'Salesman', border: OutlineInputBorder()), items: list.map((s) => DropdownMenuItem(value: s, child: Text(s.name))).toList(), onChanged: (v)=> setState(()=>_selectedSales=v)), loading: ()=> const SizedBox(), error: (_,__)=> const SizedBox()),
             const SizedBox(height: 12),
+            TextFormField(controller: _dpCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'DP / Dibayar Awal', prefixText: 'Rp ', border: OutlineInputBorder())),
+            const SizedBox(height: 12),
             TextFormField(controller: _totalCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'Total *', prefixText: 'Rp ', border: OutlineInputBorder()), validator: (v)=> v!.isEmpty? 'Wajib' : null),
             const SizedBox(height: 20),
             ElevatedButton(onPressed: _simpan, child: const Text('SIMPAN')),

@@ -5,6 +5,7 @@ import 'package:ud_putra_kasir/core/database/daos/payables_dao.dart';
 import 'widgets/payable_card.dart';
 import 'payable_detail_page.dart';
 import 'widgets/payable_alert_banner.dart';
+import '../widgets/filter_cari_tanggal.dart';
 
 class PayablesListPage extends ConsumerStatefulWidget {
   const PayablesListPage({super.key});
@@ -14,14 +15,18 @@ class PayablesListPage extends ConsumerStatefulWidget {
 class _PayablesListPageState extends ConsumerState<PayablesListPage> {
   String filter = 'all'; // all, overdue, dueSoon, belumJatuhTempo, lunas
   String keyword = '';
+  DateTimeRange? rentang;
 
   @override
   Widget build(BuildContext context) {
     final dao = ref.watch(payablesDaoProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Hutang Supplier - Anti Bocor'), bottom: PreferredSize(preferredSize: const Size.fromHeight(100), child: Column(children: [
+      appBar: AppBar(title: const Text('Hutang Supplier - Anti Bocor'), bottom: PreferredSize(preferredSize: const Size.fromHeight(168), child: Column(children: [
         const PayableAlertBanner(),
-        Padding(padding: const EdgeInsets.all(8), child: TextField(onChanged: (v)=> setState(()=> keyword=v.toLowerCase()), decoration: const InputDecoration(hintText: 'Cari invoiceNo / supplier', prefixIcon: Icon(Icons.search), border: OutlineInputBorder(), isDense: true))),
+        Padding(padding: const EdgeInsets.all(8), child: StreamBuilder<List<PayableData>>(stream: dao.watchActivePayables(), builder: (c, snap) {
+          final saran = <String>{for (final p in snap.data ?? const <PayableData>[]) ...[p.supplierName ?? '-', p.purchaseId ?? p.id]}.toList()..sort();
+          return FilterCariTanggal(saran: saran, hint: 'Cari supplier / invoice...', rentang: rentang, onCari: (v) => setState(() => keyword = v.toLowerCase()), onRentang: (r) => setState(() => rentang = r));
+        })),
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
           _chip('Semua','all'), _chip('Overdue','overdue'), _chip('Due Soon 3 Hari','dueSoon'), _chip('Belum Jatuh Tempo','belumJatuhTempo'),
         ])),
@@ -33,6 +38,7 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
           var list = snap.data!;
           // filter keyword
           if(keyword.isNotEmpty){ list = list.where((p)=> (p.purchaseId??'').toLowerCase().contains(keyword) || (p.supplierName??'').toLowerCase().contains(keyword) || p.id.toLowerCase().contains(keyword)).toList(); }
+          list = list.where((p) => dalamRentang(p.dueDate, rentang)).toList();
           // filter status IPOS
           if(filter!='all'){ list = list.where((p){
             if(filter=='overdue') return p.payableStatus==PayableStatus.overdue;
