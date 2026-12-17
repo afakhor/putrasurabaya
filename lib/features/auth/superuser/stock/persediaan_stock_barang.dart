@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/local_database.dart';
 import '../../../../core/database/daos/paket_rakit_dao.dart'; // [PAKET-RAKIT]
+import '../../../../core/utils/format_rupiah.dart';
 import 'kartu_stock_page.dart';
 
 class PersediaanStockBarangPage extends ConsumerStatefulWidget {
@@ -95,7 +96,7 @@ class _MasterState extends ConsumerState<PersediaanStockBarangPage> {
                   child: ListTile(
                     leading: CircleAvatar(backgroundColor: sc.withOpacity(0.15), child: Icon(Icons.handyman, color: sc)),
                     title: Text(info != null ? '${p.name}  [PAKET]' : p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize:13)),
-                    subtitle: Text(info != null ? 'SKU:${p.code} • Bisa ${info.bisaPaket} paket • HPP resep:${info.hppResep} • Kat:${p.categoryId??'-'}' : 'SKU:${p.code} • ${p.stock} ${p.unit} • Rak:${p.rackLocation??'-'} • HPP:${p.buyPrice} • Kat:${p.categoryId??'-'}'),
+                    subtitle: Text(info != null ? 'SKU:${p.code} • ${info.teksBisaPaket} • HPP resep:${formatRupiah(info.hppResep)} • Kat:${p.categoryId??'-'}' : 'SKU:${p.code} • ${p.stock} ${p.unit} • Rak:${p.rackLocation??'-'} • HPP:${formatRupiah(p.buyPrice)} • Kat:${p.categoryId??'-'}'),
                     trailing: widget.isPickMode? const Icon(Icons.chevron_right) : PopupMenuButton(
                       onSelected: (v) async {
                         if(v=='kartu') Navigator.push(context, MaterialPageRoute(builder: (_)=> KartuStockPage(productId: p.id)));

@@ -48,6 +48,33 @@ void main() {
       expect(bisaBerapaPaket(const []), 0);
     });
 
+    test('bahan pembatas satu, dua seri, tiga seri, resep kosong', () {
+      // Baut 100/8=12 paling kecil sendirian.
+      expect(bahanPembatasPaket(resepKanal()).map((b) => b.nama), ['Baut']);
+      expect(teksBahanPembatasPaket(resepKanal()),
+          'dibatasi Baut sisa 100 pcs');
+
+      // Kanal 24/2=12 dan Baut 100/8=12 seri; Sekrup 320/16=20.
+      final dua = resepKanal(stokKanal: 24);
+      expect(bisaBerapaPaket(dua), 12);
+      expect(bahanPembatasPaket(dua).map((b) => b.nama),
+          ['Baut', 'Kanal C7570']);
+      expect(teksBahanPembatasPaket(dua),
+          'dibatasi Baut sisa 100 pcs dan Kanal C7570 sisa 24 btg');
+
+      // Kanal 24/2=12, Baut 96/8=12, Sekrup 192/16=12 seri semua.
+      final tiga = resepKanal(stokKanal: 24, stokBaut: 96, stokSekrup: 192);
+      expect(bahanPembatasPaket(tiga).map((b) => b.nama),
+          ['Baut', 'Kanal C7570', 'Sekrup']);
+      expect(
+          teksBahanPembatasPaket(tiga),
+          'dibatasi Baut sisa 96 pcs, Kanal C7570 sisa 24 btg, '
+          'dan Sekrup sisa 192 pcs');
+
+      expect(bahanPembatasPaket(const []), isEmpty);
+      expect(teksBahanPembatasPaket(const []), '');
+    });
+
     test('distribusi kulak proporsional menurut nilai resep', () {
       // Kulak 1 paket Rp27.000, nilai resep 24000/4000/2000 dari 30000.
       final d = distribusiHargaKulakPaket(

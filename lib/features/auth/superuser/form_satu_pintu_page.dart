@@ -453,7 +453,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                               ]),
                               subtitle: Text(
                                   info != null
-                                      ? '${p.code ?? '-'} • Bisa ${info.bisaPaket} paket • HPP resep ${_rp(info.hppResep)}'
+                                      ? '${p.code ?? '-'} • ${info.teksBisaPaket} • HPP resep ${_rp(info.hppResep)}'
                                       : '${p.code ?? '-'} • Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
                                   style: const TextStyle(fontSize: 11)),
                               onTap: () => Navigator.pop(ctx, p),
@@ -735,7 +735,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(
                 infoPaket != null
-                    ? 'PAKET • Bisa ${infoPaket.bisaPaket} paket dari bahan • HPP resep ${_rp(infoPaket.hppResep)}'
+                    ? 'PAKET • Bisa ${infoPaket.bisaPaket} paket dari bahan${infoPaket.teksPembatas.isEmpty ? '' : ', ${infoPaket.teksPembatas}'} • HPP resep ${_rp(infoPaket.hppResep)}'
                     : 'Stok sekarang: ${p.stock} ${p.unit}',
                 style: const TextStyle(fontSize: 12, color: Colors.grey)),
             const SizedBox(height: 10),

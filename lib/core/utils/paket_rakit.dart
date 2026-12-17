@@ -44,6 +44,48 @@ int bisaBerapaPaket(List<BahanPaket> bahan) {
   return hasil == (1 << 62) ? 0 : hasil;
 }
 
+/// Bahan pembatas bisa-paket: semua bahan yang hasil bagi stoknya
+/// paling kecil. Bisa 1, 2, 3, atau lebih bila seri. Bahan dengan
+/// qty per paket <= 0 dilewati; resep kosong menghasilkan kosong.
+List<BahanPaket> bahanPembatasPaket(List<BahanPaket> bahan) {
+  final valid = bahan.where((b) => b.qtyPerPaket > 0).toList();
+  if (valid.isEmpty) return const [];
+  final bisa = bisaBerapaPaket(valid);
+  final pembatas = valid
+      .where((b) => (b.stok / b.qtyPerPaket).floor() == bisa)
+      .toList()
+    ..sort((a, b) => a.nama.toLowerCase().compareTo(b.nama.toLowerCase()));
+  return pembatas;
+}
+
+/// Angka stok/qty ringkas: bulat tanpa desimal, pecahan memakai koma.
+String teksAngkaPaket(double nilai) {
+  if (nilai == nilai.roundToDouble()) return nilai.toInt().toString();
+  var teks = nilai.toStringAsFixed(2);
+  while (teks.endsWith('0')) {
+    teks = teks.substring(0, teks.length - 1);
+  }
+  if (teks.endsWith('.')) teks = teks.substring(0, teks.length - 1);
+  return teks.replaceAll('.', ',');
+}
+
+/// Teks bahan pembatas, mis. "dibatasi Baut sisa 100 pcs dan
+/// Kanal C7570 sisa 24 btg". Kosong bila resep kosong/tidak valid.
+String teksBahanPembatasPaket(List<BahanPaket> bahan) {
+  final pembatas = bahanPembatasPaket(bahan);
+  if (pembatas.isEmpty) return '';
+  final bagian = [
+    for (final b in pembatas)
+      '${b.nama} sisa ${teksAngkaPaket(b.stok)} ${b.satuan}',
+  ];
+  final gabung = bagian.length == 1
+      ? bagian.single
+      : bagian.length == 2
+          ? '${bagian[0]} dan ${bagian[1]}'
+          : '${bagian.sublist(0, bagian.length - 1).join(', ')}, dan ${bagian.last}';
+  return 'dibatasi $gabung';
+}
+
 /// Bahan yang kurang untuk menjual [qtyPaket] paket, mengikuti aturan
 /// barang biasa per bahan: bahan yang boleh minus tidak pernah kurang.
 /// [kebutuhanLain] = kebutuhan bahan yang sama dari baris lain di

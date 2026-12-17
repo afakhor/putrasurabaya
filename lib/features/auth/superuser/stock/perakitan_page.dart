@@ -76,7 +76,7 @@ class PerakitanPage extends ConsumerWidget {
                       title: Text('${p.name}  [PAKET]',
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text(
-                          '${p.code ?? '-'} • Bisa ${info[p.id]!.bisaPaket} paket • '
+                          '${p.code ?? '-'} • ${info[p.id]!.teksBisaPaket} • '
                           'HPP resep ${formatRupiah(info[p.id]!.hppResep)} • '
                           'Jual ${formatRupiah(p.sellPriceGeneral > 0 ? p.sellPriceGeneral : p.sellPrice)}'),
                       trailing: const Icon(Icons.chevron_right),
@@ -338,6 +338,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
     final bahan = _bahanPaket;
     final hpp = hppResepPaket(bahan);
     final bisa = bisaBerapaPaket(bahan);
+    final teksPembatas = teksBahanPembatasPaket(bahan);
     final umum = parseRupiah(_umumC.text);
     String persen(double jual) =>
         jual > 0 && hpp > 0 ? teksPersen(marginPersen(jual, hpp)) : '-';
@@ -380,6 +381,34 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                 onSelected: (p) {
                   setState(() => _bahan.add(_BarisBahan(p, 1)));
                 },
+                optionsViewBuilder: (ctx, onSelected, options) => Align(
+                  alignment: Alignment.topLeft,
+                  child: Material(
+                    elevation: 4,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: 260,
+                        maxWidth: MediaQuery.of(ctx).size.width - 32,
+                      ),
+                      child: ListView.builder(
+                        padding: EdgeInsets.zero,
+                        shrinkWrap: true,
+                        itemCount: options.length,
+                        itemBuilder: (c, i) {
+                          final p = options.elementAt(i);
+                          return ListTile(
+                            dense: true,
+                            title: Text('${p.name} (${p.code ?? '-'})'),
+                            subtitle: Text(
+                                'Stok ${teksAngkaPaket(p.stock)} ${p.unit} • '
+                                'HPP ${formatRupiah(p.buyPrice)}'),
+                            onTap: () => onSelected(p),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
                 fieldViewBuilder: (ctx, ctrl, fokus, onSubmit) => TextField(
                   controller: ctrl,
                   focusNode: fokus,
@@ -405,7 +434,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                       title: Text(_bahan[i].produk.name,
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text(
-                          'Stok ${_bahan[i].produk.stock} ${_bahan[i].produk.unit} • '
+                          'Stok ${teksAngkaPaket(_bahan[i].produk.stock)} ${_bahan[i].produk.unit} • '
                           'HPP ${formatRupiah(_bahan[i].produk.buyPrice)}'),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         SizedBox(
@@ -443,7 +472,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                         Text('HPP resep: ${formatRupiah(hpp)}',
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 15)),
-                        Text('Bisa $bisa paket dari stok bahan sekarang'),
+                        Text('Bisa $bisa paket dari stok bahan sekarang${teksPembatas.isEmpty ? '' : ', $teksPembatas'}'),
                         if (hpp > 0)
                           Text(
                             'Margin Umum ${persen(umum)} • Tier 1 ${persen(tierAtauUmum(_t1C))} • '
@@ -500,6 +529,7 @@ class _RakitManualPage extends ConsumerStatefulWidget {
 class _RakitManualState extends ConsumerState<_RakitManualPage> {
   String? jadiId;
   String? jadiName;
+  ProductData? jadiProduk;
   final jadiQtyC = TextEditingController(text: '1');
   List<Map<String, dynamic>> bahan = [];
 
@@ -531,15 +561,18 @@ class _RakitManualState extends ConsumerState<_RakitManualPage> {
                   setState(() {
                     jadiId = id;
                     jadiName = p?.name;
+                    jadiProduk = p;
                   });
                 }
               }
             },
-            child:
-                Text(jadiName == null ? 'Pilih Barang Jadi' : 'Jadi: $jadiName')),
+            child: Text(jadiName == null
+                ? 'Pilih Barang Jadi'
+                : 'Jadi: $jadiName • Stok ${teksAngkaPaket(jadiProduk?.stock ?? 0)} ${jadiProduk?.unit ?? ''}')),
         const SizedBox(height: 12),
         TextField(
             controller: jadiQtyC,
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
                 labelText: 'Qty Jadi', border: OutlineInputBorder()),
             keyboardType: TextInputType.number),
@@ -564,12 +597,20 @@ class _RakitManualState extends ConsumerState<_RakitManualPage> {
                       context: context,
                       builder: (_) => AlertDialog(
                             title: Text('Qty Bahan ${p?.name}'),
-                            content: TextField(
-                                controller: qtyC,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                    labelText: 'Qty per 1 jadi',
-                                    border: OutlineInputBorder())),
+                            content: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                      'Stok saat ini: ${teksAngkaPaket(p?.stock ?? 0)} ${p?.unit ?? ''}'),
+                                  const SizedBox(height: 12),
+                                  TextField(
+                                      controller: qtyC,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                          labelText: 'Qty per 1 jadi',
+                                          border: OutlineInputBorder())),
+                                ]),
                             actions: [
                               TextButton(
                                   onPressed: () =>
@@ -584,17 +625,36 @@ class _RakitManualState extends ConsumerState<_RakitManualPage> {
                     setState(() => bahan.add({
                           'productId': id,
                           'name': p?.name,
-                          'qty': double.tryParse(qtyC.text) ?? 1
+                          'qty': double.tryParse(qtyC.text) ?? 1,
+                          'stock': p?.stock ?? 0,
+                          'unit': p?.unit ?? '',
+                          'allowMinus': p?.allowMinusStock ?? false,
                         }));
                   }
                 }
               })
         ]),
         ...bahan.map((b) {
+          final qtyPerJadi = (b['qty'] as num?)?.toDouble() ?? 0;
+          final qtyJadi = double.tryParse(jadiQtyC.text) ?? 0;
+          final butuh = qtyPerJadi * qtyJadi;
+          final stok = (b['stock'] as num?)?.toDouble() ?? 0;
+          final satuan = (b['unit'] as String?) ?? '';
+          final kurang = butuh > stok && b['allowMinus'] != true;
           return Card(
             child: ListTile(
               title: Text(b['name'] ?? ''),
-              subtitle: Text('Qty: ${b['qty']} per jadi'),
+              subtitle: Text(
+                'Qty: ${teksAngkaPaket(qtyPerJadi)} per jadi • '
+                'Stok ${teksAngkaPaket(stok)} $satuan • '
+                'Butuh ${teksAngkaPaket(butuh)} $satuan'
+                '${kurang ? ' • stok kurang' : ''}',
+                style: kurang
+                    ? TextStyle(
+                        color: Colors.red.shade700,
+                        fontWeight: FontWeight.bold)
+                    : null,
+              ),
               trailing: IconButton(
                   icon: const Icon(Icons.delete, color: Colors.red),
                   onPressed: () => setState(() => bahan.remove(b))),

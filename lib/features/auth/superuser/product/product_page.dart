@@ -290,7 +290,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                 Text(infoPaket[terpilih.id] != null
                     // [PAKET-RAKIT] info paket: bisa berapa + HPP resep.
                     ? '${terpilih.name} [PAKET] • SKU ${terpilih.code ?? '-'} • '
-                        'Bisa ${infoPaket[terpilih.id]!.bisaPaket} paket • '
+                        '${infoPaket[terpilih.id]!.teksBisaPaket} • '
                         'Jual ${formatRupiah(terpilih.sellPriceGeneral > 0 ? terpilih.sellPriceGeneral : terpilih.sellPrice)} • '
                         'HPP resep ${formatRupiah(infoPaket[terpilih.id]!.hppResep)}'
                     : '${terpilih.name} • SKU ${terpilih.code ?? '-'} • '

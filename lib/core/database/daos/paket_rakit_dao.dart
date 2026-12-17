@@ -13,6 +13,17 @@ class InfoPaket {
   final List<BahanPaket> bahan;
   const InfoPaket(
       {required this.hppResep, required this.bisaPaket, required this.bahan});
+
+  /// Bahan pembatas bisa-paket (bisa 2-3+ bila seri), urut nama.
+  List<BahanPaket> get pembatas => bahanPembatasPaket(bahan);
+
+  /// "dibatasi Baut sisa 100 pcs dan Kanal C7570 sisa 24 btg".
+  String get teksPembatas => teksBahanPembatasPaket(bahan);
+
+  /// "Bisa 12 paket, dibatasi ..." untuk info stok paket.
+  String get teksBisaPaket => teksPembatas.isEmpty
+      ? 'Bisa $bisaPaket paket'
+      : 'Bisa $bisaPaket paket, $teksPembatas';
 }
 
 /// [PAKET-RAKIT] Resep paket: baca, simpan, sinkron HPP baris paket.
