@@ -17,13 +17,14 @@ import 'features/auth/rooms/superuser_shell.dart';
 import 'features/auth/rooms/admin_shell.dart';
 import 'features/auth/rooms/salesman_shell.dart';
 
-// [PENGAMAN-OFFLINE] Alias saklar lama. Nilai aslinya di paten_guard.dart
-// dan tetap false sampai Wingchun siap menjual versi trial.
-const bool PATEN_AKTIF = patenAktif;
-const int BATAS_JAM_TRIAL = batasJamTrial;
+// [PatenGate] Saklar pengaman trial offline. Tetap false sampai Wingchun
+// siap menjual versi trial; ubah di sini saja, semua cek mengikuti.
+const bool PATEN_AKTIF = false;
+const int BATAS_JAM_TRIAL = 48;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  PatenGuard.atur(aktif: PATEN_AKTIF, batasJam: BATAS_JAM_TRIAL);
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   runZonedGuarded(() {
     final randomTheme = AppThemes.allThemes[Random().nextInt(AppThemes.allThemes.length)];

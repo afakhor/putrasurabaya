@@ -1,9 +1,15 @@
 import 'package:flutter/services.dart';
 
-// [PatenGate] Saklar masa coba offline. Tetap false sampai Wingchun siap
-// menjual versi trial; main.dart memakai alias PATEN_AKTIF dari nilai ini.
-const bool patenAktif = false;
-const int batasJamTrial = 48;
+// [PatenGate] Saklar masa coba offline ada di main.dart:
+//   const bool PATEN_AKTIF = false;
+//   const int BATAS_JAM_TRIAL = 48;
+// main() menyerahkan kedua nilai itu ke PatenGuard.atur() sebelum runApp,
+// jadi satu-satunya tempat mengubah saklar adalah main.dart.
+bool _patenAktif = false;
+int _batasJamTrial = 48;
+
+bool get patenAktif => _patenAktif;
+int get batasJamTrial => _batasJamTrial;
 
 class HasilPaten {
   final bool terkunci;
@@ -29,6 +35,12 @@ class HasilPaten {
 /// MethodChannel/native, jadi perilaku aplikasi persis seperti sebelumnya.
 class PatenGuard {
   static const _channel = MethodChannel('putra_sby/paten');
+
+  /// Dipanggil sekali dari main() dengan PATEN_AKTIF dan BATAS_JAM_TRIAL.
+  static void atur({required bool aktif, required int batasJam}) {
+    _patenAktif = aktif;
+    _batasJamTrial = batasJam;
+  }
 
   static Future<HasilPaten> cek({
     DateTime? sekarang,
