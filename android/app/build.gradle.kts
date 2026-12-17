@@ -18,12 +18,36 @@ android {
         jvmTarget = "17"
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.example.iposapk"
         minSdk = 23
         targetSdk = 33 // Diturunkan ke 33 (Android 13) agar aman dari aturan ketat Android 14/15
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // [PENGAMAN-OFFLINE] Sidik jari publik sertifikat permanen diisi
+        // workflow dari env WCUN_CERT_SHA256. Kosong = cek tanda tangan
+        // dilewati, jadi build debug sekarang tidak terkunci.
+        val certSha256 = (System.getenv("WCUN_CERT_SHA256") ?: "")
+            .replace(":", "").replace(" ", "").uppercase()
+        buildConfigField("String", "WCUN_CERT_SHA256", "\"$certSha256\"")
+
+        externalNativeBuild {
+            cmake {
+                cppFlags("-O2", "-fvisibility=hidden")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     // KUNCI PERMANEN (17 Des): APK release ditandatangani kunci milik Wingchun
@@ -49,6 +73,15 @@ android {
                 signingConfigs.getByName("permanen")
             else
                 signingConfigs.getByName("debug")
+
+            // [PENGAMAN-OFFLINE] R8 minify + shrink resources. Aturan keep
+            // konservatif ada di proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }

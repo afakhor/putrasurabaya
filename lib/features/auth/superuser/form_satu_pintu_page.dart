@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../../core/database/local_database.dart';
+import '../../../core/security/paten_guard.dart'; // [PENGAMAN-OFFLINE] cek tersebar
 import '../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP di samping harga
 
 enum _Mode { barang, fakturCustomer, supplier, mutasi }
@@ -126,6 +127,14 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     super.initState();
     _mode = _Mode.values[widget.modeAwal.clamp(0, 3)];
     _supplierBaru = widget.supplierBaruAwal;
+    // [PENGAMAN-OFFLINE] Cek tambahan saat Kasir Terpadu dibuka.
+    // Saat saklar false, helper langsung kembali tanpa native/dialog.
+    if (patenAktif) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final boleh = await _patenBoleh(tampilkanDialog: true);
+        if (!boleh && mounted) Navigator.of(context).maybePop();
+      });
+    }
     if (widget.customerBaruAwal) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final baru = await _dialogCustomerBaru();
@@ -206,6 +215,36 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     final n = DateTime.now();
     String dua(int x) => x.toString().padLeft(2, '0');
     return '${n.year}${dua(n.month)}${dua(n.day)}${dua(n.hour)}${dua(n.minute)}${dua(n.second)}${n.millisecond.toString().padLeft(3, '0')}';
+  }
+
+  /// [PENGAMAN-OFFLINE] Cek native yang sama di titik tersebar.
+  /// False = saklar trial mati, perilaku persis seperti sebelumnya.
+  Future<bool> _patenBoleh({bool tampilkanDialog = false}) async {
+    if (!patenAktif) return true;
+    final hasil = await PatenGuard.cek();
+    if (!hasil.terkunci) return true;
+    if (!mounted) return false;
+    final alasan = hasil.alasan.isEmpty
+        ? 'Masa trial $batasJamTrial jam habis.'
+        : hasil.alasan;
+    if (tampilkanDialog) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('APLIKASI TERKUNCI'),
+          content: Text(alasan),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('KELUAR'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      _pesan(alasan, error: true);
+    }
+    return false;
   }
 
   void _pesan(String teks, {bool error = false}) {
@@ -1054,6 +1093,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   }
 
   Future<void> _simpanFakturCustomer() async {
+    if (!await _patenBoleh()) return;
     if (_itemJual.isEmpty) {
       _pesan('Item masih kosong', error: true);
       return;
@@ -1273,6 +1313,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   }
 
   Future<void> _simpanFakturSupplier() async {
+    if (!await _patenBoleh()) return;
     if (_supplier == null) {
       _pesan('Pilih supplier dulu', error: true);
       return;

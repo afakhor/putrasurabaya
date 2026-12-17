@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'core/security/paten_guard.dart';
 import 'core/utils/config.dart';
 import 'features/auth/login_main_page.dart';
 import 'features/auth/auth_provider.dart';
@@ -16,8 +17,10 @@ import 'features/auth/rooms/superuser_shell.dart';
 import 'features/auth/rooms/admin_shell.dart';
 import 'features/auth/rooms/salesman_shell.dart';
 
-const bool PATEN_AKTIF = false; 
-const int BATAS_JAM_TRIAL = 48;
+// [PENGAMAN-OFFLINE] Alias saklar lama. Nilai aslinya di paten_guard.dart
+// dan tetap false sampai Wingchun siap menjual versi trial.
+const bool PATEN_AKTIF = patenAktif;
+const int BATAS_JAM_TRIAL = batasJamTrial;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -64,15 +67,51 @@ class _PatenGateState extends State<PatenGate> {
   String lockReason = "";
   final _secure = const FlutterSecureStorage();
 
-  String _encrypt(String t){
-    final key = enc.Key.fromUtf8('putra_sby_16byte');
-    final iv = enc.IV.fromUtf8('kasir_putra_16bt');
-    return enc.Encrypter(enc.AES(key)).encrypt(t, iv: iv).base64;
+  // [PENGAMAN-OFFLINE] Penanda baru tidak lagi memakai kunci AES yang
+  // tertulis utuh. Isinya payload waktu + HMAC native yang kuncinya
+  // diturunkan dari tanda tangan aplikasi. Fungsi lama di bawah hanya
+  // untuk membaca penanda versi lama sekali, lalu dimigrasi ke format baru.
+  String _bukaPotongan(List<int> potongan) =>
+      String.fromCharCodes(potongan.map((b) => b ^ 0x5a));
+
+  DateTime? _bacaWarisan(String e) {
+    try {
+      final key = enc.Key.fromUtf8(_bukaPotongan(
+          const [42, 47, 46, 40, 59, 5, 41, 56, 35, 5, 107, 108, 56, 35, 46, 63]));
+      final iv = enc.IV.fromUtf8(_bukaPotongan(
+          const [49, 59, 41, 51, 40, 5, 42, 47, 46, 40, 59, 5, 107, 108, 56, 46]));
+      final ori = enc.Encrypter(enc.AES(key)).decrypt64(e, iv: iv);
+      return DateTime.tryParse(ori);
+    } catch (_) {
+      return null;
+    }
   }
-  String _decrypt(String e){
-    final key = enc.Key.fromUtf8('putra_sby_16byte');
-    final iv = enc.IV.fromUtf8('kasir_putra_16bt');
-    return enc.Encrypter(enc.AES(key)).decrypt64(e, iv: iv);
+
+  Future<({int awal, int terbesar})?> _bacaPenanda(String? token) async {
+    if (token == null || token.trim().isEmpty) return null;
+    final bersih = token.trim();
+    if (bersih.startsWith('v2.')) {
+      final bagian = bersih.split('.');
+      if (bagian.length != 4) return null;
+      final awal = int.tryParse(bagian[1]);
+      final terbesar = int.tryParse(bagian[2]);
+      if (awal == null || terbesar == null || awal <= 0 || terbesar < awal) {
+        return null;
+      }
+      final sah = await PatenGuard.verifikasi(
+          'v2.${bagian[1]}.${bagian[2]}', bagian[3]);
+      return sah ? (awal: awal, terbesar: terbesar) : null;
+    }
+    final warisan = _bacaWarisan(bersih);
+    if (warisan == null) return null;
+    final awal = warisan.millisecondsSinceEpoch;
+    return (awal: awal, terbesar: awal);
+  }
+
+  Future<String?> _buatPenanda(int awal, int terbesar) async {
+    final payload = 'v2.$awal.$terbesar';
+    final mac = await PatenGuard.segel(payload);
+    return mac == null ? null : '$payload.$mac';
   }
 
   // ===== GEMBOK 3: CEK ROOT =====
@@ -130,42 +169,72 @@ class _PatenGateState extends State<PatenGate> {
     final prefs = await SharedPreferences.getInstance();
     final file = await _getLockFile();
     final realNow = await _getRealTime(); // jam jujur dari internet
-    
-    String? saved = await _secure.read(key: 'sys_core_v4');
-    if(saved == null && await file.exists()){ try{ saved = await file.readAsString(); }catch(_){} }
-    saved ??= prefs.getString('first_run_v4');
 
-    if(saved == null){
-      final encData = _encrypt(realNow.toIso8601String());
-      await _secure.write(key: 'sys_core_v4', value: encData);
-      await prefs.setString('first_run_v4', encData);
-      try{ await file.create(recursive: true); await file.writeAsString(encData); }catch(_){}
-      if(mounted) setState((){loading=false; isLocked=false;});
+    // Baca semua salinan penanda. Yang sah dipakai yang paling awal,
+    // jadi menghapus/mengubah satu salinan tidak me-reset masa coba.
+    final kandidat = <String>{};
+    final dariSecure = await _secure.read(key: 'sys_core_v4');
+    if (dariSecure != null) kandidat.add(dariSecure);
+    if (await file.exists()) {
+      try { kandidat.add(await file.readAsString()); } catch (_) {}
+    }
+    final dariPrefs = prefs.getString('first_run_v4');
+    if (dariPrefs != null) kandidat.add(dariPrefs);
+
+    ({int awal, int terbesar})? penanda;
+    for (final token in kandidat) {
+      final terbaca = await _bacaPenanda(token);
+      if (terbaca == null) continue;
+      if (penanda == null || terbaca.awal < penanda.awal) {
+        penanda = (
+          awal: terbaca.awal,
+          terbesar: terbaca.terbesar > (penanda?.terbesar ?? 0)
+              ? terbaca.terbesar
+              : penanda!.terbesar,
+        );
+      } else if (terbaca.terbesar > penanda.terbesar) {
+        penanda = (awal: penanda.awal, terbesar: terbaca.terbesar);
+      }
+    }
+
+    if (kandidat.isNotEmpty && penanda == null) {
+      setState((){loading=false; isLocked=true; lockReason="Lisensi rusak.";});
       return;
     }
 
-    try{
-      final ori = _decrypt(saved);
-      final firstRun = DateTime.parse(ori);
-      // LOGIKA ANTI MUNDUR JAM: kalau jam HP lebih kecil dari firstRun, anggap curang -> LOCK
-      if(realNow.isBefore(firstRun.subtract(Duration(hours: 1)))){
-        setState((){loading=false; isLocked=true; lockReason="Waktu perangkat tidak valid.";});
-        return;
-      }
-      final diff = realNow.difference(firstRun);
-      await _secure.write(key: 'sys_core_v4', value: saved);
-      await prefs.setString('first_run_v4', saved);
-      try{ await file.writeAsString(saved); }catch(_){}
+    if (penanda != null &&
+        realNow.millisecondsSinceEpoch <
+            penanda.awal - const Duration(hours: 1).inMilliseconds) {
+      setState((){loading=false; isLocked=true; lockReason="Waktu perangkat tidak valid.";});
+      return;
+    }
 
-      if(mounted){
-        if(diff.inHours >= BATAS_JAM_TRIAL){
-          setState((){loading=false; isLocked=true; lockReason="";});
-        } else {
-          setState((){loading=false; isLocked=false;});
-        }
+    // Pemeriksaan native: tanda tangan APK, debugger, state internal,
+    // dan waktu terbesar yang pernah dilihat (anti mundur jam offline).
+    final hasil = await PatenGuard.cek(
+      sekarang: realNow,
+      awalWarisanMillis: penanda?.awal,
+    );
+
+    if (hasil.awalMillis > 0 && hasil.terbesarMillis >= hasil.awalMillis) {
+      final tokenBaru =
+          await _buatPenanda(hasil.awalMillis, hasil.terbesarMillis);
+      if (tokenBaru != null) {
+        await _secure.write(key: 'sys_core_v4', value: tokenBaru);
+        await prefs.setString('first_run_v4', tokenBaru);
+        try {
+          await file.create(recursive: true);
+          await file.writeAsString(tokenBaru);
+        } catch (_) {}
       }
-    } catch(_){
-      if(mounted) setState((){loading=false; isLocked=true; lockReason="Lisensi rusak.";});
+    }
+
+    if (mounted) {
+      setState(() {
+        loading = false;
+        isLocked = hasil.terkunci;
+        lockReason = hasil.alasan;
+      });
     }
   }
 
@@ -202,13 +271,6 @@ class _HalamanTerkunci extends StatelessWidget {
 
 class AppEntry extends ConsumerWidget {
   const AppEntry({super.key});
-  String _decryptBanner(String e){
-    try{
-      final key = enc.Key.fromUtf8('putra_sby_16byte');
-      final iv = enc.IV.fromUtf8('kasir_putra_16bt');
-      return enc.Encrypter(enc.AES(key)).decrypt64(e, iv: iv);
-    }catch(_){ return ""; }
-  }
   @override Widget build(BuildContext context, WidgetRef ref) {
     final sessionAsync = ref.watch(authSessionProvider);
     final currentUser = ref.watch(currentUserProvider);
@@ -218,15 +280,12 @@ class AppEntry extends ConsumerWidget {
       return Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(child: Column(children: [
-          if(PATEN_AKTIF) FutureBuilder<String?>(
-            future: const FlutterSecureStorage().read(key: 'sys_core_v4'),
+          if(PATEN_AKTIF) FutureBuilder<HasilPaten>(
+            future: PatenGuard.cek(),
             builder: (c, snap){
-              if(!snap.hasData || snap.data==null) return const SizedBox();
-              final ori = _decryptBanner(snap.data!);
-              final first = DateTime.tryParse(ori);
-              if(first==null) return const SizedBox();
-              final sisa = Duration(hours: BATAS_JAM_TRIAL) - DateTime.now().difference(first);
-              if(sisa.isNegative) return const SizedBox();
+              if(!snap.hasData || snap.data!.terkunci) return const SizedBox();
+              final sisa = snap.data!.sisa;
+              if(sisa.isNegative || sisa == Duration.zero) return const SizedBox();
               return Container(width: double.infinity, color: Colors.orange, padding: const EdgeInsets.all(6), child: Text("TRIAL SISA: ${sisa.inHours} JAM", textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)));
             }
           ),
