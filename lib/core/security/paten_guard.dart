@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-// [PENGAMAN-OFFLINE] Saklar masa coba. Tetap false sampai Wingchun siap
+// [PatenGate] Saklar masa coba offline. Tetap false sampai Wingchun siap
 // menjual versi trial; main.dart memakai alias PATEN_AKTIF dari nilai ini.
 const bool patenAktif = false;
 const int batasJamTrial = 48;
