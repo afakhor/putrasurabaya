@@ -5,13 +5,8 @@ import '../../../core/utils/config.dart';
 import 'product/product_page.dart';
 import 'form_satu_pintu_page.dart';
 
-// PERSEDIAAN - 6 PAGE IPOS 5
-import 'master_barang_page.dart';
-import 'stock/item_masuk_page.dart';
-import 'stock/item_keluar_page.dart';
-import 'stock/opname_stock_page.dart';
+// PERAKITAN / PRODUKSI (keluar dari Persediaan IPOS 5, tile sendiri di Master)
 import 'stock/perakitan_page.dart';
-import 'stock/mutasi_stock_page.dart';
 
 // HUTANG SUPPLIER - PAYABLES IPOS
 import 'payables/payables_list_page.dart';
@@ -32,37 +27,6 @@ import 'reports/closing_book_report_page.dart';
 
 class MasterDataPage extends StatelessWidget {
   const MasterDataPage({super.key});
-
-  void _showPersediaanMenu(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.75,
-        maxChildSize: 0.9,
-        builder: (_, scrollController) => SafeArea(
-          child: ListView(
-            controller: scrollController,
-            padding: const EdgeInsets.all(16),
-            children: [
-              Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
-              const SizedBox(height: 16),
-              const Text('PERSEDIAAN - PUTRA SURABAYA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 16),
-              _tile(ctx, Icons.inventory_2_rounded, Colors.blue.shade700, 'Master Barang', 'Stok ReadOnly + Min Stock', const MasterBarangPage()),
-              _tile(ctx, Icons.download_rounded, Colors.green.shade700, 'Item Masuk', 'Pembelian / Hadiah / Retur', const ItemMasukPage()),
-              _tile(ctx, Icons.upload_rounded, Colors.red.shade700, 'Item Keluar', 'Rusak / Hilang / Sample', const ItemKeluarPage()),
-              _tile(ctx, Icons.rule_rounded, Colors.orange.shade800, 'Stok Opname', 'Fisik vs Program', const OpnameStockPage()),
-              _tile(ctx, Icons.precision_manufacturing_rounded, Colors.purple.shade700, 'Perakitan / Produksi', 'Bahan Baku -> Jadi', const PerakitanPage()),
-              _tile(ctx, Icons.swap_horiz_rounded, Colors.blue.shade700, 'Mutasi Stok', 'Buku Besar + Kartu Stok', const MutasiStokPage()),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   void _showHutangMenu(BuildContext context) {
     showModalBottomSheet(context: context, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))), builder: (ctx) => SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
@@ -127,9 +91,7 @@ class MasterDataPage extends StatelessWidget {
       {'title': 'Katalog\nBarang', 'subtitle': 'Katalog + FAB', 'icon': Icons.menu_book_rounded, 'color': Colors.orange.shade700, 'type': 'page', 'page': const ProductPage()},
       {'title': 'PIUTANG\nCUSTOMER', 'subtitle': 'INV-XXX + MERAH', 'icon': Icons.credit_score_rounded, 'color': Colors.green.shade700, 'type': 'piutang', 'page': null},
       {'title': 'HUTANG\nSUPPLIER', 'subtitle': 'Dashboard + List', 'icon': Icons.request_quote_rounded, 'color': Colors.red.shade700, 'type': 'hutang', 'page': null},
-      {'title': 'PERSEDIAAN\nIPOS 5', 'subtitle': '6 Modul Lengkap', 'icon': Icons.inventory_rounded, 'color': Colors.blue.shade700, 'type': 'persediaan', 'page': null},
-      {'title': 'Stok Opname', 'subtitle': 'Fisik vs Program', 'icon': Icons.rule_rounded, 'color': Colors.orange.shade800, 'type': 'page', 'page': const OpnameStockPage()},
-      {'title': 'Mutasi & Kartu', 'subtitle': 'Besar + Per Barang', 'icon': Icons.history_edu_rounded, 'color': Colors.indigo, 'type': 'page', 'page': const MutasiStokPage()},
+      {'title': 'Perakitan /\nProduksi', 'subtitle': 'Bahan Baku -> Jadi', 'icon': Icons.precision_manufacturing_rounded, 'color': Colors.purple.shade700, 'type': 'page', 'page': const PerakitanPage()},
       {'title': 'Pembelian', 'subtitle': 'PO & Masuk', 'icon': Icons.shopping_cart_checkout_rounded, 'color': Colors.purple.shade700, 'type': 'pembelian', 'page': null},
       {'title': 'LAPORAN &\nTUTUP BUKU', 'subtitle': 'Harian + Bulanan + Kunci', 'icon': Icons.analytics_rounded, 'color': Colors.black87, 'type': 'laporan', 'page': null},
     ];
@@ -147,7 +109,6 @@ class MasterDataPage extends StatelessWidget {
           return GlassCard(
             onTap: () {
               final type = m['type'] as String;
-              if (type == 'persediaan') { _showPersediaanMenu(context); return; }
               if (type == 'hutang') { _showHutangMenu(context); return; }
               if (type == 'pembelian') { _showPembelianMenu(context); return; }
               if (type == 'piutang') { _showPiutangMenu(context); return; }
