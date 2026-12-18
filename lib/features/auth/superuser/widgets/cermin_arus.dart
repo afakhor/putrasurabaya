@@ -2,11 +2,26 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 
-// [CERMIN-ARUS] Kombinasi grafik hutang-piutang.
+// [CERMIN-ARUS] Kata kunci hutang-piutang: grafik + pintu pembayaran.
 // Alatnya sama, arah uangnya berlawanan:
-// - Piutang (uang masuk): donut aging, kalender tagih, treemap grade.
-// - Hutang (uang keluar): arus kas, kalender bayar, donut ketergantungan.
-// Cangkok: salin file ini, beri data aging/perNama/perTanggal dari repo tujuan.
+// - Piutang (uang masuk): donut aging, kalender tagih, treemap grade, top 5.
+// - Hutang (uang keluar): arus kas, kalender bayar, donut ketergantungan,
+//   treemap, top 5.
+// Upgrade: kalender tagih/bayar BUKAN grafik saja, melainkan pintu input
+// pembayaran: tap tanggal -> SEMUA faktur sisi itu (jatuh tempo, belum
+// jatuh tempo, lunas, belum lunas, riwayat COD/TITIP; chip status) ->
+// tap faktur -> tanggal bayar = tanggal terpilih -> TUNAI/TF -> Selesai.
+// Pintu kedua sama kuat: tap Customer/Supplier (nama daftar, treemap,
+// top 5) -> semua faktur pihak itu -> bayar dari sheet yang sama.
+// Tap faktur
+// menampilkan LOG PEMBAYARAN sistem COD (lunas saat dibuat) maupun TITIP
+// (tempo/DP/angsuran): tanggal, nominal, TUNAI/TF, DP/Angsuran/Pelunasan/COD.
+// Core cangkok: file ini (grafik + KalenderPanas) + sheet_bayar_kalender.dart
+// (sheet bayar + loader log) + daftar_faktur_arus.dart (daftar semua
+// faktur + chip status) + bayar_kalender.dart (logika murni).
+// Adapter repo tujuan: beri data aging/perNama/perTanggal, sambungkan
+// onTapTanggal ke filter daftar, tap faktur ke sheet, simpan lewat DAO
+// pembayaran repo tujuan yang menerima paymentDate + paymentMethod.
 
 const warnaAging = [
   ('belum_jt', 'Belum JT', Color(0xFF00A65A)),
@@ -320,12 +335,17 @@ class KalenderPanas extends StatelessWidget {
 class TreemapGrade extends StatelessWidget {
   final String judul;
   final List<(String, String, double, Color)> kotak;
-  const TreemapGrade({super.key, required this.judul, required this.kotak});
+  // [CERMIN-ARUS] Tap nama = pintu faktur pihak itu.
+  final ValueChanged<String>? onTapNama;
+  const TreemapGrade(
+      {super.key, required this.judul, required this.kotak, this.onTapNama});
   @override
   Widget build(BuildContext context) {
     final tampil = kotak.take(6).toList();
     if (tampil.isEmpty) return const SizedBox.shrink();
-    Widget sel((String, String, double, Color) k, double tinggi) => Container(
+    Widget sel((String, String, double, Color) k, double tinggi) => InkWell(
+          onTap: onTapNama == null ? null : () => onTapNama!(k.$1),
+          child: Container(
           height: tinggi,
           decoration: BoxDecoration(
               color: k.$4, borderRadius: BorderRadius.circular(8)),
@@ -344,7 +364,7 @@ class TreemapGrade extends StatelessWidget {
                         const TextStyle(color: Colors.white, fontSize: 10),
                     overflow: TextOverflow.ellipsis),
               ]),
-        );
+        ));
     return Card(
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
       child: Padding(
@@ -389,7 +409,9 @@ class TreemapGrade extends StatelessWidget {
 class Top5Batang extends StatelessWidget {
   final String judul;
   final Map<String, double> perNama;
-  const Top5Batang({super.key, required this.judul, required this.perNama});
+  final ValueChanged<String>? onTapNama;
+  const Top5Batang(
+      {super.key, required this.judul, required this.perNama, this.onTapNama});
   @override
   Widget build(BuildContext context) {
     final urut = (perNama.entries.toList()
@@ -408,7 +430,9 @@ class Top5Batang extends StatelessWidget {
                   const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
           const SizedBox(height: 10),
           for (final e in urut)
-            Padding(
+            InkWell(
+              onTap: onTapNama == null ? null : () => onTapNama!(e.key),
+              child: Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,7 +455,7 @@ class Top5Batang extends StatelessWidget {
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ]),
-            ),
+            )),
         ]),
       ),
     );

@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/database/daos/payables_dao.dart';
-import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/sheet_bayar_kalender.dart';
+import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
 
 class PayableDetailPage extends ConsumerStatefulWidget {
   final PayableData payable;
@@ -18,7 +18,6 @@ class _PayableDetailPageState extends ConsumerState<PayableDetailPage> {
   @override
   Widget build(BuildContext context) {
     final db = ref.watch(localDatabaseProvider);
-    final dao = ref.watch(payablesDaoProvider);
     final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
     final invNo = widget.payable.purchaseId ?? widget.payable.id;
 
@@ -62,11 +61,11 @@ class _PayableDetailPageState extends ConsumerState<PayableDetailPage> {
             },
           ),
           const SizedBox(height: 16),
-          const Text('History Pembayaran (Analytics CCTV)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-          StreamBuilder<List<DebtPaymentData>>(stream: dao.watchPaymentHistory(widget.payable.id), builder: (c, snap) {
+          const Text('LOG PEMBAYARAN', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          FutureBuilder<List<BarisLogBayar>>(future: muatLogHutang(db, widget.payable), builder: (c, snap) {
             if (!snap.hasData || snap.data!.isEmpty) return const Text('Belum ada pembayaran', style: TextStyle(fontSize: 11));
             final hist = snap.data!;
-            return Column(children: hist.map((h) => ListTile(dense: true, leading: const Icon(Icons.payment, size: 16), title: Text('${fmt.format(h.amount)} - ${h.paymentMethod}', style: const TextStyle(fontSize: 12)), subtitle: Text('${DateFormat('dd MMM HH:mm').format(h.paymentDate)} ${h.notes ?? ""}', style: const TextStyle(fontSize: 10)))).toList());
+            return Column(children: hist.map((h) => ListTile(dense: true, leading: const Icon(Icons.payment, size: 16), title: Text('${fmt.format(h.nominal)} - ${h.keterangan} - ${h.jenis}', style: const TextStyle(fontSize: 12)), subtitle: Text(DateFormat('dd MMM yyyy').format(h.tanggal), style: const TextStyle(fontSize: 10)))).toList());
           }),
           const SizedBox(height: 24),
           if (widget.payable.remainingAmount > 0) SizedBox(width: double.infinity, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700), icon: const Icon(Icons.payment, color: Colors.white), label: const Text('Bayar Hutang Ini', style: TextStyle(color: Colors.white)), onPressed: () => _bayarDialog(invNo))),
@@ -84,6 +83,11 @@ class _PayableDetailPageState extends ConsumerState<PayableDetailPage> {
       nama: widget.payable.supplierName ?? '-',
       invoice: invNo,
       sisa: widget.payable.remainingAmount,
+      sistem: 'TITIP',
+      total: widget.payable.totalAmount,
+      dibayar: widget.payable.paidAmount,
+      muatLog: () =>
+          muatLogHutang(ref.read(localDatabaseProvider), widget.payable),
       tanggalAwal: DateTime.now(),
       onSelesai: (nominal, metode, tanggal) =>
           ref.read(localDatabaseProvider).onPayablePaid(

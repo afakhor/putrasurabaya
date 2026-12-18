@@ -6,6 +6,8 @@ import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/filter_cari_tanggal.dart';
 import '../widgets/cermin_arus.dart';
 import '../widgets/sheet_bayar_kalender.dart';
+import '../widgets/daftar_faktur_arus.dart';
+import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
 import 'payable_detail_page.dart';
 import 'widgets/payable_alert_banner.dart';
 import 'widgets/payable_card.dart';
@@ -23,6 +25,7 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
   String _cari = '';
   DateTimeRange? _rentang;
   DateTime? _tanggalBayar; // [BAYAR-KALENDER]
+  String? _pihak; // [CERMIN-ARUS] pintu tap Supplier
 
   @override
   Widget build(BuildContext context) {
@@ -137,10 +140,9 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
               judul: 'Kalender Bayar — bulan ini',
               perTanggal: perTanggal,
               tanggalTerpilih: _tanggalBayar,
-              onTapTanggal: (t) => setState(() {
-                _tanggalBayar = t;
-                _rentang = DateTimeRange(start: t, end: t);
-              }),
+              // [CERMIN-ARUS] Tap tanggal membuka SEMUA faktur di bawah
+              // (chip status), tanggal jadi konteks tanggal bayar.
+              onTapTanggal: (t) => setState(() => _tanggalBayar = t),
             ),
             if (_tanggalBayar != null)
               Padding(
@@ -148,15 +150,13 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
                 child: InputChip(
                   label: Text(
                       'Tanggal Bayar ${_tanggalBayar!.day}/${_tanggalBayar!.month}/${_tanggalBayar!.year}'),
-                  onDeleted: () => setState(() {
-                    _tanggalBayar = null;
-                    _rentang = null;
-                  }),
+                  onDeleted: () => setState(() => _tanggalBayar = null),
                 ),
               ),
+            _daftarSemuaFaktur(db, semua),
             DonutKetergantungan(perNama: perSupplier, total: totalSisa),
-            TreemapGrade(judul: 'Hutang per Supplier', kotak: kotakSupplier),
-            Top5Batang(judul: 'Top 5 Hutang Supplier', perNama: perSupplier),
+            TreemapGrade(judul: 'Hutang per Supplier', kotak: kotakSupplier, onTapNama: (n) => setState(() => _pihak = n)),
+            Top5Batang(judul: 'Top 5 Hutang Supplier', perNama: perSupplier, onTapNama: (n) => setState(() => _pihak = n)),
             Padding(
               padding: const EdgeInsets.all(10),
               child: FilterCariTanggal(
@@ -200,6 +200,10 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
                         nama: p.supplierName ?? '-',
                         invoice: p.purchaseId ?? p.id,
                         sisa: p.remainingAmount,
+                        sistem: 'TITIP',
+                        total: p.totalAmount,
+                        dibayar: p.paidAmount,
+                        muatLog: () => muatLogHutang(db, p),
                         tanggalAwal: _tanggalBayar!,
                         onSelesai: (nominal, metode, tanggal) =>
                             dao.bayarAngsuranHutang(
@@ -223,6 +227,116 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
           ]);
         },
       ),
+    );
+  }
+
+  // [CERMIN-ARUS] Semua faktur supplier: header pembelian + hutang,
+  // COD lunas dan riwayat ikut, TITIP tidak dobel.
+  Widget _daftarSemuaFaktur(LocalDatabase db, List<PayableData> semua) {
+    return StreamBuilder<List<PurchaseData>>(
+      stream: db.select(db.purchases).watch(),
+      builder: (ctx, purSnap) {
+        return StreamBuilder<List<SupplierData>>(
+          stream: db.select(db.suppliers).watch(),
+          builder: (ctx2, supSnap) {
+            final namaSup = {
+              for (final x in supSnap.data ?? const <SupplierData>[])
+                x.id: x.name
+            };
+            final pByPur = {
+              for (final x in semua)
+                if (x.purchaseId != null) x.purchaseId!: x
+            };
+            final faktur = <FakturArus>[];
+            final purIds = <String>{};
+            for (final pur in purSnap.data ?? const <PurchaseData>[]) {
+              final st = pur.status.toLowerCase();
+              if (st == 'void' || st == 'cancelled' || st == 'batal') continue;
+              purIds.add(pur.id);
+              final x = pByPur[pur.id];
+              final nama = x?.supplierName ?? namaSup[pur.supplierId] ?? '-';
+              faktur.add(FakturArus(
+                invoice: pur.invoiceNo,
+                nama: nama,
+                tanggal: pur.createdAt,
+                dueDate: x?.dueDate ?? pur.dueDate,
+                total: pur.totalAmount,
+                dibayar: x?.paidAmount ?? pur.paidAmount,
+                sisa: x?.remainingAmount ?? pur.debtAmount,
+                sistem: sistemBayar(pur.totalAmount, pur.paidAmount),
+                buka: (tanggalBayar) => showSheetBayarKalender(
+                  context,
+                  judul: 'Faktur Supplier',
+                  nama: nama,
+                  invoice: pur.invoiceNo,
+                  sisa: x?.remainingAmount ?? pur.debtAmount,
+                  sistem: sistemBayar(pur.totalAmount, pur.paidAmount),
+                  total: pur.totalAmount,
+                  dibayar: x?.paidAmount ?? pur.paidAmount,
+                  muatLog: () => muatLogFakturSupplier(db, pur),
+                  tanggalAwal: tanggalBayar,
+                  onSelesai: (nominal, metode, tanggal) async {
+                    if (x == null) {
+                      throw Exception('Tidak ada hutang faktur ini');
+                    }
+                    await db.payablesDao.bayarAngsuranHutang(
+                      payableId: x.id,
+                      nominalBayar: nominal,
+                      paymentMethod: metode,
+                      paymentDate: tanggal,
+                    );
+                  },
+                ),
+              ));
+            }
+            for (final x in semua) {
+              if (x.purchaseId != null && purIds.contains(x.purchaseId)) {
+                continue;
+              }
+              final nama = x.supplierName ?? '-';
+              faktur.add(FakturArus(
+                invoice: x.purchaseId ?? x.id,
+                nama: nama,
+                tanggal: x.createdAt,
+                dueDate: x.dueDate,
+                total: x.totalAmount,
+                dibayar: x.paidAmount,
+                sisa: x.remainingAmount,
+                sistem: 'TITIP',
+                buka: (tanggalBayar) => showSheetBayarKalender(
+                  context,
+                  judul: 'Bayar Hutang',
+                  nama: nama,
+                  invoice: x.purchaseId ?? x.id,
+                  sisa: x.remainingAmount,
+                  sistem: 'TITIP',
+                  total: x.totalAmount,
+                  dibayar: x.paidAmount,
+                  muatLog: () => muatLogHutang(db, x),
+                  tanggalAwal: tanggalBayar,
+                  onSelesai: (nominal, metode, tanggal) =>
+                      db.payablesDao.bayarAngsuranHutang(
+                    payableId: x.id,
+                    nominalBayar: nominal,
+                    paymentMethod: metode,
+                    paymentDate: tanggal,
+                  ),
+                ),
+              ));
+            }
+            final tampil = _pihak == null
+                ? faktur
+                : faktur.where((f) => f.nama == _pihak).toList();
+            return DaftarFakturArus(
+              judul: 'Semua Faktur Supplier',
+              faktur: tampil,
+              tanggalBayar: _tanggalBayar,
+              pihak: _pihak,
+              onHapusPihak: () => setState(() => _pihak = null),
+            );
+          },
+        );
+      },
     );
   }
 }

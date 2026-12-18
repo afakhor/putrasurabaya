@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'master_barang_page.dart';
 import 'payables/payables_dashboard_page.dart';
 import 'receivables/receivables_dashboard_page.dart';
+import 'widgets/sheet_bayar_kalender.dart';
+import '../../../core/utils/bayar_kalender.dart';
 
 final financeProvider = StreamProvider((ref) => ref.watch(localDatabaseProvider).dashboardDao.watchFinanceSummary());
 final riskProvider = StreamProvider((ref) => ref.watch(localDatabaseProvider).dashboardDao.watchOwnerRiskStatus());
@@ -65,7 +67,7 @@ class DashboardOwnerPage extends ConsumerWidget {
             _seksiStokNipis(db),
             const SizedBox(height: 16),
             _judulSeksi(Icons.bolt_rounded, Colors.teal, 'Aktivitas Terakhir', 'Penjualan, kulak, dan mutasi terbaru'),
-            _seksiAktivitas(db, fmt),
+            _seksiAktivitas(context, db, fmt),
           ],
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -177,7 +179,7 @@ class DashboardOwnerPage extends ConsumerWidget {
     );
   }
 
-  Widget _seksiAktivitas(LocalDatabase db, NumberFormat fmt) {
+  Widget _seksiAktivitas(BuildContext context, LocalDatabase db, NumberFormat fmt) {
     return GlassCard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -189,7 +191,8 @@ class DashboardOwnerPage extends ConsumerWidget {
             return Column(children: [
               for (final e in list)
                 _barisInfo(Icons.point_of_sale_rounded, _warnaStatus(e.status), 'Jual ${e.invoiceNo}',
-                    '${e.status} • sisa ${fmt.format(e.remainingDebt)}', fmt.format(e.grandTotal)),
+                    '${sistemBayar(e.grandTotal, e.payAmount)} • sisa ${fmt.format(e.remainingDebt)}', fmt.format(e.grandTotal),
+                    onTap: () => _tapFakturCustomer(context, db, e)),
             ]);
           },
         ),
@@ -202,7 +205,8 @@ class DashboardOwnerPage extends ConsumerWidget {
             return Column(children: [
               for (final e in list)
                 _barisInfo(Icons.shopping_cart_rounded, _warnaStatus(e.status), 'Kulak ${e.invoiceNo}',
-                    '${e.status} • sisa hutang ${fmt.format(e.debtAmount)}', fmt.format(e.totalAmount)),
+                    '${sistemBayar(e.totalAmount, e.paidAmount)} • sisa hutang ${fmt.format(e.debtAmount)}', fmt.format(e.totalAmount),
+                    onTap: () => _tapFakturSupplier(context, db, e)),
             ]);
           },
         ),
@@ -222,6 +226,66 @@ class DashboardOwnerPage extends ConsumerWidget {
           },
         ),
       ]),
+    );
+  }
+
+  // [BAYAR-KALENDER] Tap faktur COD/TITIP: LOG PEMBAYARAN + bayar sisa.
+  Future<void> _tapFakturCustomer(
+      BuildContext context, LocalDatabase db, TransactionData tx) async {
+    final r = await (db.select(db.receivables)
+          ..where((t) => t.transactionId.equals(tx.id)))
+        .getSingleOrNull();
+    if (!context.mounted) return;
+    showSheetBayarKalender(
+      context,
+      judul: 'Faktur Customer',
+      nama: r?.customerName ?? 'Umum',
+      invoice: tx.invoiceNo,
+      sisa: r?.remainingAmount ?? tx.remainingDebt,
+      sistem: sistemBayar(tx.grandTotal, tx.payAmount),
+      total: tx.grandTotal,
+      dibayar: r?.paidAmount ?? tx.payAmount,
+      muatLog: () => muatLogFakturCustomer(db, tx),
+      tanggalAwal: DateTime.now(),
+      onSelesai: (nominal, metode, tanggal) async {
+        if (r == null) throw Exception('Tidak ada piutang faktur ini');
+        await db.receivablesDao.bayarAngsuranPiutang(
+          receivableId: r.id,
+          nominalBayar: nominal,
+          paymentMethod: metode,
+          userId: 'owner-01',
+          paymentDate: tanggal,
+        );
+      },
+    );
+  }
+
+  Future<void> _tapFakturSupplier(
+      BuildContext context, LocalDatabase db, PurchaseData pur) async {
+    final p = await (db.select(db.payables)
+          ..where((t) => t.purchaseId.equals(pur.id)))
+        .getSingleOrNull();
+    if (!context.mounted) return;
+    showSheetBayarKalender(
+      context,
+      judul: 'Faktur Supplier',
+      nama: p?.supplierName ?? pur.supplierId,
+      invoice: pur.invoiceNo,
+      sisa: p?.remainingAmount ?? pur.debtAmount,
+      sistem: sistemBayar(pur.totalAmount, pur.paidAmount),
+      total: pur.totalAmount,
+      dibayar: p?.paidAmount ?? pur.paidAmount,
+      muatLog: () => muatLogFakturSupplier(db, pur),
+      tanggalAwal: DateTime.now(),
+      onSelesai: (nominal, metode, tanggal) async {
+        if (p == null) throw Exception('Tidak ada hutang faktur ini');
+        await db.payablesDao.bayarAngsuranHutang(
+          payableId: p.id,
+          nominalBayar: nominal,
+          paymentMethod: metode,
+          paymentDate: tanggal,
+        );
+      },
     );
   }
 

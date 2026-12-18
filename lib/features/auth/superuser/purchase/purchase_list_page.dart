@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'purchase_input_page.dart';
+import '../widgets/sheet_bayar_kalender.dart';
+import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
 
 class PurchaseListPage extends ConsumerStatefulWidget {
   const PurchaseListPage({super.key});
@@ -50,7 +52,27 @@ class _PurchaseListPageState extends ConsumerState<PurchaseListPage> {
           return ListView.builder(itemCount: list.length, itemBuilder: (_, i) {
             final p = list[i];
             // FIX: p.status adalah String, bukan enum .name
-            return Card(margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: ListTile(dense: true, title: Text(p.invoiceNo, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)), subtitle: Text('${p.supplierId} | ${DateFormat('dd MMM yyyy').format(p.createdAt)} | ${fmt.format(p.totalAmount)} - ${p.debtAmount>0?'Sisa ${fmt.format(p.debtAmount)}':'LUNAS'}', style: TextStyle(fontSize: 10, color: p.debtAmount>0?Colors.red:Colors.green)), trailing: Text(p.status.toString(), style: const TextStyle(fontSize: 9))));
+            return Card(margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: ListTile(dense: true, title: Text(p.invoiceNo, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)), subtitle: Text('${p.supplierId} | ${DateFormat('dd MMM yyyy').format(p.createdAt)} | ${fmt.format(p.totalAmount)} - ${p.debtAmount>0?'Sisa ${fmt.format(p.debtAmount)}':'LUNAS'}', style: TextStyle(fontSize: 10, color: p.debtAmount>0?Colors.red:Colors.green)), trailing: Text(sistemBayar(p.totalAmount, p.paidAmount), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold)),
+              onTap: () async {
+                final payable = await (db.select(db.payables)..where((t) => t.purchaseId.equals(p.id))).getSingleOrNull();
+                if (!context.mounted) return;
+                showSheetBayarKalender(
+                  context,
+                  judul: 'Faktur Supplier',
+                  nama: payable?.supplierName ?? p.supplierId,
+                  invoice: p.invoiceNo,
+                  sisa: payable?.remainingAmount ?? p.debtAmount,
+                  sistem: sistemBayar(p.totalAmount, p.paidAmount),
+                  total: p.totalAmount,
+                  dibayar: payable?.paidAmount ?? p.paidAmount,
+                  muatLog: () => muatLogFakturSupplier(db, p),
+                  tanggalAwal: DateTime.now(),
+                  onSelesai: (nominal, metode, tanggal) async {
+                    if (payable == null) throw Exception('Tidak ada hutang faktur ini');
+                    await db.payablesDao.bayarAngsuranHutang(payableId: payable.id, nominalBayar: nominal, paymentMethod: metode, paymentDate: tanggal);
+                  },
+                );
+              }));
           });
         })),
       ]),

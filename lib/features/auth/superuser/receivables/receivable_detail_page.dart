@@ -40,6 +40,11 @@ class ReceivableDetailPage extends ConsumerWidget {
       nama: customerName,
       invoice: receivable.invoiceNo ?? receivable.id,
       sisa: receivable.remainingAmount,
+      sistem: 'TITIP',
+      total: receivable.totalAmount,
+      dibayar: receivable.paidAmount,
+      muatLog: () =>
+          muatLogPiutang(ref.read(localDatabaseProvider), receivable),
       tanggalAwal: DateTime.now(),
       onSelesai: (nominal, metode, tanggal) =>
           ref.read(localDatabaseProvider).receivablesDao.bayarAngsuranPiutang(
@@ -114,11 +119,10 @@ class ReceivableDetailPage extends ConsumerWidget {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Riwayat Pembayaran',
+                  const Text('LOG PEMBAYARAN',
                       style: TextStyle(fontWeight: FontWeight.bold)),
                   FutureBuilder(
-                    future:
-                        db.receivablesDao.getPaymentHistory(receivable.id),
+                    future: muatLogPiutang(db, receivable),
                     builder: (ctx, snap) {
                       final list = snap.data ?? const [];
                       if (list.isEmpty) {
@@ -132,9 +136,9 @@ class ReceivableDetailPage extends ConsumerWidget {
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             title: Text(
-                                '${p.paymentDate.toString().substring(0, 10)} • ${p.paymentMethod ?? '-'} • ${p.notes ?? ''}',
+                                '${p.tanggal.toString().substring(0, 10)} • ${p.jenis}${p.keterangan.isEmpty ? '' : ' • ${p.keterangan}'}',
                                 style: const TextStyle(fontSize: 12)),
-                            trailing: Text(formatRupiah(p.amount),
+                            trailing: Text(formatRupiah(p.nominal),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold)),
                           ),

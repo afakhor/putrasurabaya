@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
+import 'package:ud_putra_kasir/core/database/daos/receivables_dao.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/filter_cari_tanggal.dart';
 import '../widgets/cermin_arus.dart';
 import '../widgets/sheet_bayar_kalender.dart';
+import '../widgets/daftar_faktur_arus.dart';
+import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
 import 'receivable_detail_page.dart';
 
 // [SATU-HALAMAN] Piutang Customer: ringkasan + grafik aging + daftar
@@ -22,6 +25,7 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
   String _cari = '';
   DateTimeRange? _rentang;
   DateTime? _tanggalBayar; // [BAYAR-KALENDER]
+  String? _pihak; // [CERMIN-ARUS] pintu tap Customer
 
   int _telat(ReceivableData r) => r.dueDate == null
       ? -999
@@ -146,10 +150,9 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
               judul: 'Kalender Tagih — bulan ini',
               perTanggal: perTanggal,
               tanggalTerpilih: _tanggalBayar,
-              onTapTanggal: (t) => setState(() {
-                _tanggalBayar = t;
-                _rentang = DateTimeRange(start: t, end: t);
-              }),
+              // [CERMIN-ARUS] Tap tanggal membuka SEMUA faktur di bawah
+              // (chip status), tanggal jadi konteks tanggal bayar.
+              onTapTanggal: (t) => setState(() => _tanggalBayar = t),
             ),
             if (_tanggalBayar != null)
               Padding(
@@ -157,14 +160,12 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
                 child: InputChip(
                   label: Text(
                       'Tanggal Bayar ${_tanggalBayar!.day}/${_tanggalBayar!.month}/${_tanggalBayar!.year}'),
-                  onDeleted: () => setState(() {
-                    _tanggalBayar = null;
-                    _rentang = null;
-                  }),
+                  onDeleted: () => setState(() => _tanggalBayar = null),
                 ),
               ),
-            TreemapGrade(judul: 'Grade Customer', kotak: kotakGrade),
-            Top5Batang(judul: 'Top 5 Piutang Customer', perNama: perCustomer),
+            _daftarSemuaFaktur(db, semua),
+            TreemapGrade(judul: 'Grade Customer', kotak: kotakGrade, onTapNama: (n) => setState(() => _pihak = n)),
+            Top5Batang(judul: 'Top 5 Piutang Customer', perNama: perCustomer, onTapNama: (n) => setState(() => _pihak = n)),
             Padding(
               padding: const EdgeInsets.all(10),
               child: FilterCariTanggal(
@@ -220,6 +221,10 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
                           nama: nama,
                           invoice: r.invoiceNo ?? r.id,
                           sisa: r.remainingAmount,
+                          sistem: 'TITIP',
+                          total: r.totalAmount,
+                          dibayar: r.paidAmount,
+                          muatLog: () => muatLogPiutang(db, r),
                           tanggalAwal: _tanggalBayar!,
                           onSelesai: (nominal, metode, tanggal) =>
                               db.receivablesDao.bayarAngsuranPiutang(
@@ -273,6 +278,125 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
           ]);
         },
       ),
+    );
+  }
+
+  // [CERMIN-ARUS] Semua faktur customer: header transaksi + piutang,
+  // COD lunas dan riwayat ikut, TITIP tidak dobel.
+  Widget _daftarSemuaFaktur(
+      LocalDatabase db, List<ReceivableWithCustomer> semua) {
+    return StreamBuilder<List<TransactionData>>(
+      stream: db.select(db.transactions).watch(),
+      builder: (ctx, txSnap) {
+        return StreamBuilder<List<CustomerData>>(
+          stream: db.select(db.customers).watch(),
+          builder: (ctx2, custSnap) {
+            final namaCust = {
+              for (final c in custSnap.data ?? const <CustomerData>[])
+                c.id: c.name
+            };
+            final rByTx = {
+              for (final e in semua)
+                if (e.receivable.transactionId != null)
+                  e.receivable.transactionId!: e
+            };
+            final faktur = <FakturArus>[];
+            final txIds = <String>{};
+            for (final tx in txSnap.data ?? const <TransactionData>[]) {
+              final st = tx.status.toLowerCase();
+              if (st == 'void' || st == 'cancelled' || st == 'batal') continue;
+              txIds.add(tx.id);
+              final e = rByTx[tx.id];
+              final r = e?.receivable;
+              final nama = e?.customer?.name ??
+                  namaCust[tx.customerId] ??
+                  r?.customerName ??
+                  'Umum';
+              faktur.add(FakturArus(
+                invoice: tx.invoiceNo,
+                nama: nama,
+                tanggal: tx.date,
+                dueDate: r?.dueDate ?? tx.dueDate,
+                total: tx.grandTotal,
+                dibayar: r?.paidAmount ?? tx.payAmount,
+                sisa: r?.remainingAmount ?? tx.remainingDebt,
+                sistem: sistemBayar(tx.grandTotal, tx.payAmount),
+                buka: (tanggalBayar) => showSheetBayarKalender(
+                  context,
+                  judul: 'Faktur Customer',
+                  nama: nama,
+                  invoice: tx.invoiceNo,
+                  sisa: r?.remainingAmount ?? tx.remainingDebt,
+                  sistem: sistemBayar(tx.grandTotal, tx.payAmount),
+                  total: tx.grandTotal,
+                  dibayar: r?.paidAmount ?? tx.payAmount,
+                  muatLog: () => muatLogFakturCustomer(db, tx),
+                  tanggalAwal: tanggalBayar,
+                  onSelesai: (nominal, metode, tanggal) async {
+                    if (r == null) {
+                      throw Exception('Tidak ada piutang faktur ini');
+                    }
+                    await db.receivablesDao.bayarAngsuranPiutang(
+                      receivableId: r.id,
+                      nominalBayar: nominal,
+                      paymentMethod: metode,
+                      userId: 'owner-01',
+                      paymentDate: tanggal,
+                    );
+                  },
+                ),
+              ));
+            }
+            for (final e in semua) {
+              final r = e.receivable;
+              if (r.transactionId != null && txIds.contains(r.transactionId)) {
+                continue;
+              }
+              final nama = e.customer?.name ?? r.customerName ?? 'Umum';
+              faktur.add(FakturArus(
+                invoice: r.invoiceNo ?? r.id,
+                nama: nama,
+                tanggal: r.invoiceDate ?? r.createdAt,
+                dueDate: r.dueDate,
+                total: r.totalAmount,
+                dibayar: r.paidAmount,
+                sisa: r.remainingAmount,
+                sistem: 'TITIP',
+                buka: (tanggalBayar) => showSheetBayarKalender(
+                  context,
+                  judul: 'Terima Bayaran',
+                  nama: nama,
+                  invoice: r.invoiceNo ?? r.id,
+                  sisa: r.remainingAmount,
+                  sistem: 'TITIP',
+                  total: r.totalAmount,
+                  dibayar: r.paidAmount,
+                  muatLog: () => muatLogPiutang(db, r),
+                  tanggalAwal: tanggalBayar,
+                  onSelesai: (nominal, metode, tanggal) =>
+                      db.receivablesDao.bayarAngsuranPiutang(
+                    receivableId: r.id,
+                    nominalBayar: nominal,
+                    paymentMethod: metode,
+                    userId: 'owner-01',
+                    paymentDate: tanggal,
+                  ),
+                ),
+              ));
+            }
+            final tampil = _pihak == null
+                ? faktur
+                : faktur.where((f) => f.nama == _pihak).toList();
+            return DaftarFakturArus(
+              judul: 'Semua Faktur Customer',
+              faktur: tampil,
+              tanggalBayar: _tanggalBayar,
+              pihak: _pihak,
+              onHapusPihak: () => setState(() => _pihak = null),
+            );
+          },
+        );
+      },
     );
   }
 }
