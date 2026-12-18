@@ -12,8 +12,7 @@ import 'receivables/receivables_list_page.dart';
 import 'stock/mutasi_stock_page.dart';
 import 'stock/opname_lengkap_page.dart';
 import 'product/product_page.dart';
-import 'reports/closing_book_report_page.dart';
-import 'reports/daily_report_page.dart';
+import 'reports/cermin_laba_page.dart'; // [CERMIN-LABA]
 
 /// Shortcut Bos: 1 Input Invoice, 2 Input Pembayaran (dipertahankan),
 /// 3 Mutasi Stok, 4 Stok Opname, 5 Jatuh Tempo, 6 Master Barang,
@@ -103,8 +102,8 @@ class _ShortcutPageState extends ConsumerState<ShortcutPage> {
         )),
         _header(8, 'SHORTCUT 8', 'LAPORAN & TUTUP BUKU', Colors.brown, Icons.analytics_rounded),
         _isi(8, _cardAB(context, color: Colors.brown,
-          aTitle: 'Laporan Harian & Bulanan', aDesc: 'Omset, laba rugi, hutang piutang, stok', aIcon: Icons.today_rounded, onATap: () => _push(context, const DailyReportPage()),
-          bTitle: 'Tutup Buku Final', bDesc: 'Neraca balance + kunci periode + stok awal otomatis', bIcon: Icons.lock_rounded, onBTap: () => _push(context, const ClosingBookReportPage()),
+          aTitle: 'Cermin Laba', aDesc: 'Hari Ini Live + Rekap Periode', aIcon: Icons.analytics_rounded, onATap: () => _push(context, const CerminLabaPage()),
+          bTitle: 'Tutup Buku Final', bDesc: 'History + kunci periode', bIcon: Icons.lock_rounded, onBTap: () => _push(context, const CerminLabaPage(initialTab: 2)),
           dataWidget: StreamBuilder(stream: db.dashboardDao.watchFinanceSummary(), builder: (_, s){ final d=s.data; if(d==null) return const Text('Memuat...', style: TextStyle(fontSize: 9)); return Row(children: [Expanded(child: _miniStat(fmt.format(d.omsetHariIni), 'Omset Hari Ini', Colors.blue)), const SizedBox(width: 6), Expanded(child: _miniStat(fmt.format(d.labaKotorHariIni), 'Laba Kotor Hari Ini', d.labaKotorHariIni>=0?Colors.green:Colors.red))]); }),
         )),
         const SizedBox(height: 80),

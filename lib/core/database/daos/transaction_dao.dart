@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ud_putra_kasir/core/database/constant/audit_constant.dart';
 import 'package:ud_putra_kasir/core/database/constant/constant_debt_status.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/database/tables/transaction_table.dart';
@@ -31,6 +32,10 @@ class TransactionDao extends DatabaseAccessor<LocalDatabase> with _$TransactionD
     return transaction(() async {
       final tx = await (select(transactions)..where((t) => t.id.equals(transactionId))).getSingleOrNull();
       if (tx == null) throw Exception('Transaksi tidak ditemukan');
+      // [CERMIN-LABA] Void faktur periode terkunci, atau void yang
+      // mutasi baliknya jatuh di periode terkunci, ditolak.
+      await db.pastikanTanggalTerbuka(tx.date, aksi: 'Void faktur');
+      await db.pastikanTanggalTerbuka(DateTime.now(), aksi: 'Void faktur');
       if ([DebtStatus.voidStatus, 'VOID', 'CANCELLED', 'Batal'].contains(tx.status)) throw Exception('Sudah di-void');
       
       final items = await (select(transactionItems)..where((ti) => ti.transactionId.equals(transactionId))).get();
@@ -61,6 +66,18 @@ class TransactionDao extends DatabaseAccessor<LocalDatabase> with _$TransactionD
       }
       await (update(transactions)..where((t) => t.id.equals(transactionId))).write(
         TransactionsCompanion(status: const Value(DebtStatus.voidStatus), notes: Value(reason), updatedAt: Value(DateTime.now()), isSynced: const Value(false)),
+      );
+      // [CERMIN-LABA] Jejak void eksplisit untuk Audit/Mata Elang.
+      await db.auditLogDao.logAction(
+        userId: voidByUserId,
+        userRole: 'owner',
+        actionType: AuditAction.voidTransaction,
+        tableName: 'transactions',
+        recordId: tx.id,
+        referenceId: tx.invoiceNo,
+        oldValue: tx.status,
+        newValue: DebtStatus.voidStatus,
+        description: 'Void ${tx.invoiceNo}: $reason',
       );
     });
   }

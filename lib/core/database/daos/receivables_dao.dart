@@ -75,6 +75,7 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
     return {'belum_jt':belumJt,'telat_30':t30,'telat_45':t45,'telat_60':t60,'telat_90':t90,'telat_90plus':t90plus};
   }
   Future<void> catatPiutangBaru({required String transactionId, required String customerId, required double totalAmount, required double dpAmount, required DateTime dueDate, String paymentMethod='CASH', String? salesId, String? userId, String kenapaNgendap='MACET', DateTime? invoiceDate}) async {
+    await db.pastikanTanggalTerbuka(invoiceDate ?? DateTime.now(), aksi: 'Piutang customer'); // [CERMIN-LABA]
     final now=DateTime.now();
     final sisaPiutang=totalAmount-dpAmount;
     final actualSisa=sisaPiutang<0?0.0:sisaPiutang;
@@ -96,6 +97,7 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
     });
   }
   Future<bool> bayarAngsuranPiutang({required String receivableId, required double nominalBayar, required String paymentMethod, required String userId, String? proofImage, String? notes}) async {
+    await db.pastikanTanggalTerbuka(DateTime.now(), aksi: 'Pembayaran piutang'); // [CERMIN-LABA]
     if(nominalBayar<=0) throw Exception('Nominal tidak valid');
     return transaction(() async {
       final now=DateTime.now();

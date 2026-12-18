@@ -140,8 +140,26 @@ class ReportDao extends DatabaseAccessor<LocalDatabase> with _$ReportDaoMixin {
     return {'omset':omset,'hpp':hpp,'totalBeli':totalBeli,'biaya':biaya,'labaKotor':labaKotor,'labaBersih':labaBersih,'stockAkhir':allProducts.fold<double>(0,(p,e)=> p+(e.stock*e.buyPrice)),'piutang':allReceivables.fold<double>(0,(p,e)=> p+e.remainingAmount),'hutang':allPayables.fold<double>(0,(p,e)=> p+e.remainingAmount),'transCount':trans.length,'categoryMap':categoryMap,'topCategory':categoryMap.entries.isEmpty?null:categoryMap.entries.reduce((a,b)=> (a.value['laba'] as double)>(b.value['laba'] as double)?a:b),'worstCategory':categoryMap.entries.isEmpty?null:categoryMap.entries.reduce((a,b)=> (a.value['laba'] as double)<(b.value['laba'] as double)?a:b)};
   }
 
-  Future<void> lockClosingBook(ClosingBooksCompanion data) async => await into(closingBooks).insert(data);
+  // [CERMIN-LABA] Kunci snapshot sekali per periode; tumpang tindih
+  // dengan closing terkunci lain ditolak di DAO, bukan hanya UI.
+  Future<void> lockClosingBook(ClosingBooksCompanion data) async {
+    final start = data.startDate.value;
+    final end = data.endDate.value;
+    final existing = await (select(closingBooks)
+          ..where((t) =>
+              t.isLocked.equals(true) &
+              t.startDate.isSmallerOrEqualValue(end) &
+              t.endDate.isBiggerOrEqualValue(start))
+          ..limit(1))
+        .getSingleOrNull();
+    if (existing != null) {
+      throw Exception(
+          'Periode ${existing.periodeLabel.isNotEmpty ? existing.periodeLabel : existing.periode} sudah ditutup dan terkunci.');
+    }
+    await into(closingBooks).insert(data);
+  }
   Future<List<ClosingBookData>> getAllClosingBooks() => (select(closingBooks)..orderBy([(t)=> OrderingTerm.desc(t.createdAt)])).get();
+  Stream<List<ClosingBookData>> watchAllClosingBooks() => (select(closingBooks)..orderBy([(t)=> OrderingTerm.desc(t.startDate)])).watch();
 }
 
 final reportDaoProvider = Provider<ReportDao>((ref) { final db=ref.watch(localDatabaseProvider); return ReportDao(db); });

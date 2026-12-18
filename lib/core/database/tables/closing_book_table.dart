@@ -16,6 +16,11 @@ class ClosingBooks extends Table {
   RealColumn get biaya => real().withDefault(const Constant(0))();
   RealColumn get labaKotor => real().withDefault(const Constant(0))();
   RealColumn get labaBersih => real().withDefault(const Constant(0))();
+  // [CERMIN-LABA] snapshot kas + void periode terkunci
+  RealColumn get kasMasuk => real().withDefault(const Constant(0))();
+  RealColumn get kasKeluar => real().withDefault(const Constant(0))();
+  RealColumn get arusKas => real().withDefault(const Constant(0))();
+  IntColumn get totalVoid => integer().withDefault(const Constant(0))();
 
   // NERACA REAL TIME
   RealColumn get stockAkhir => real().withDefault(const Constant(0))();

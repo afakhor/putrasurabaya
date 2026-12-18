@@ -55,6 +55,7 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
     return q.watch().map((rows) => rows.map((r) => PayableWithSupplier(payable: r.readTable(payables), supplier: r.readTable(suppliers))).toList());
   }
   Future<bool> bayarAngsuranHutang({required String payableId, required double nominalBayar, required String paymentMethod, String? notes}) async {
+    await db.pastikanTanggalTerbuka(DateTime.now(), aksi: 'Pembayaran hutang'); // [CERMIN-LABA]
     if (nominalBayar <= 0) throw Exception('Nominal tidak valid');
     return transaction(() async {
       final item = await (select(payables)..where((tbl) => tbl.id.equals(payableId))).getSingleOrNull();

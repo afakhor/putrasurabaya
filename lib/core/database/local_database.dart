@@ -51,7 +51,7 @@ class LocalDatabase extends _$LocalDatabase {
   late final ExpenseDao expenseDao = ExpenseDao(this);
   AuditLogDao get fraudAlertDao => auditLogDao;
   
-  @override int get schemaVersion => 28; // [PAKET-RAKIT] 28: tabel resep paket
+  @override int get schemaVersion => 29; // [CERMIN-LABA] 29: snapshot kas/void closing
   
   @override MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
@@ -68,12 +68,54 @@ class LocalDatabase extends _$LocalDatabase {
       if(from < 28){
         await m.createTable(productBundleItems);
       }
+      // [CERMIN-LABA] kolom snapshot kas/void saja; data lama aman.
+      // Dari <27 tabel closing baru dibuat createTable di atas dengan
+      // skema terbaru, jadi addColumn hanya untuk DB 27/28.
+      if(from >= 27 && from < 29){
+        await m.addColumn(closingBooks, closingBooks.kasMasuk);
+        await m.addColumn(closingBooks, closingBooks.kasKeluar);
+        await m.addColumn(closingBooks, closingBooks.arusKas);
+        await m.addColumn(closingBooks, closingBooks.totalVoid);
+      }
     },
     beforeOpen: (details) async { await customStatement('PRAGMA foreign_keys = ON;'); },
   );
 
+  // [CERMIN-LABA] Penegakan kunci periode di jalur simpan pusat.
+  // Tanggal yang jatuh di closing terkunci ditolak; koreksi harus
+  // dicatat pada periode berikutnya yang masih terbuka.
+  Future<void> pastikanTanggalTerbuka(DateTime tanggal, {String aksi = 'Transaksi'}) async {
+    final terkunci = await (select(closingBooks)
+          ..where((t) =>
+              t.isLocked.equals(true) &
+              t.startDate.isSmallerOrEqualValue(tanggal) &
+              t.endDate.isBiggerOrEqualValue(tanggal))
+          ..limit(1))
+        .getSingleOrNull();
+    if (terkunci != null) {
+      final label = terkunci.periodeLabel.isNotEmpty
+          ? terkunci.periodeLabel
+          : terkunci.periode;
+      throw Exception(
+          '$aksi ditolak: periode $label sudah ditutup dan terkunci. Catat koreksi di periode berikutnya.');
+    }
+  }
+
+  Future<void> _pastikanCompanionTerbuka({
+    required Value<DateTime> date,
+    required Value<DateTime> createdAt,
+    required String aksi,
+  }) async {
+    final now = DateTime.now();
+    await pastikanTanggalTerbuka(date.present ? date.value : now, aksi: aksi);
+    if (createdAt.present) {
+      await pastikanTanggalTerbuka(createdAt.value, aksi: aksi);
+    }
+  }
+
   // LOGIKA LAMA - TIDAK DIUBAH SAMA SEKALI
   Future<void> prosesTransaksiPenyimpanan({required TransactionsCompanion dataTransaksi, required List<TransactionItemsCompanion> itemTransaksi}) async {
+    await _pastikanCompanionTerbuka(date: dataTransaksi.date, createdAt: dataTransaksi.createdAt, aksi: 'Faktur customer'); // [CERMIN-LABA]
     await transaction(() async {
       // [PAKET-RAKIT] Baris paket tetap satu baris faktur, tetapi stok
       // yang keluar adalah item isinya per resep. Kecukupan SEMUA bahan
@@ -140,6 +182,7 @@ class LocalDatabase extends _$LocalDatabase {
   }
   
   Future<void> prosesPembelianPenyimpanan({required PurchasesCompanion dataPembelian, required List<PurchaseItemsCompanion> itemPembelian}) async {
+    await _pastikanCompanionTerbuka(date: dataPembelian.date, createdAt: dataPembelian.createdAt, aksi: 'Faktur supplier'); // [CERMIN-LABA]
     await transaction(() async {
       await into(purchases).insert(dataPembelian);
       // [DRAFT-KILAT] harga beli baris kulak per satuan terpilih (mis.
@@ -179,6 +222,7 @@ class LocalDatabase extends _$LocalDatabase {
   // INI YANG HILANG DI VERSI BARU KAMU - SAYA KEMBALIKAN BIAR PEMBELIAN IN_TRANSIT TETAP JALAN
   Future<void> onPurchaseCreatedFull({required PurchasesCompanion dataPembelian, required List<PurchaseItemsCompanion> items, bool isBarangDiterima = true}) async { 
     if(!isBarangDiterima){ 
+      await _pastikanCompanionTerbuka(date: dataPembelian.date, createdAt: dataPembelian.createdAt, aksi: 'Faktur supplier'); // [CERMIN-LABA]
       await transaction(() async { 
         await into(purchases).insert(dataPembelian.copyWith(status: const Value('in_transit'))); 
         if (dataPembelian.debtAmount.value > 0) { 

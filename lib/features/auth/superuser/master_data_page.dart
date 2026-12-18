@@ -21,10 +21,8 @@ import 'purchase/purchase_input_page.dart';
 import 'receivables/receivables_dashboard_page.dart';
 import 'receivables/receivables_list_page.dart';
 
-// LAPORAN - AUTO SYNC
-import 'reports/daily_report_page.dart';
-import 'reports/monthly_report_page.dart';
-import 'reports/closing_book_report_page.dart';
+// [CERMIN-LABA] laporan satu halaman realtime + tutup buku final
+import 'reports/cermin_laba_page.dart';
 
 class MasterDataPage extends StatelessWidget {
   const MasterDataPage({super.key});
@@ -53,25 +51,6 @@ class MasterDataPage extends StatelessWidget {
     ])));
   }
 
-  void _showLaporanMenu(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-        Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
-        const SizedBox(height: 16),
-        const Text('LAPORAN - AUTO SYNC + TUTUP BUKU', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        const Text('Omset + Laba Rugi + Neraca + Hutang Piutang + Stock + Kunci Periode', style: TextStyle(fontSize: 11, color: Colors.grey)),
-        const SizedBox(height: 16),
-        _tile(ctx, Icons.today_rounded, Colors.indigo.shade700, 'Laporan Harian Lengkap', 'Omset, Laba Rugi, Neraca, Void, Mutasi', const DailyReportPage()),
-        _tile(ctx, Icons.calendar_month_rounded, Colors.purple.shade700, 'Laporan Bulanan Rekap', 'Hutang + Piutang + Stock + Filter + Autocomplete', const MonthlyReportPage()),
-        _tile(ctx, Icons.lock_rounded, Colors.black87, 'TUTUP BUKU FINAL BOS', 'Laba Rugi + Neraca Balance + Kunci Periode + Auto Stock Awal', const ClosingBookReportPage()),
-        _tile(ctx, Icons.block_rounded, Colors.red.shade700, 'Laporan Void CCTV', 'Siapa Nge-Void + Alasan', const DailyReportPage()),
-      ])),
-    );
-  }
-
   static Widget _tile(BuildContext ctx, IconData icon, Color color, String title, String subtitle, Widget page) {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -95,7 +74,7 @@ class MasterDataPage extends StatelessWidget {
       {'title': 'Perakitan /\nProduksi', 'subtitle': 'Bahan Baku -> Jadi', 'icon': Icons.precision_manufacturing_rounded, 'color': Colors.purple.shade700, 'type': 'page', 'page': const PerakitanPage()},
       {'title': 'Stok\nOpname', 'subtitle': 'Sesi Hitung Realtime', 'icon': Icons.rule_rounded, 'color': Colors.orange.shade800, 'type': 'page', 'page': const OpnameLengkapPage()},
       {'title': 'Pembelian', 'subtitle': 'PO & Masuk', 'icon': Icons.shopping_cart_checkout_rounded, 'color': Colors.purple.shade700, 'type': 'pembelian', 'page': null},
-      {'title': 'LAPORAN &\nTUTUP BUKU', 'subtitle': 'Harian + Bulanan + Kunci', 'icon': Icons.analytics_rounded, 'color': Colors.black87, 'type': 'laporan', 'page': null},
+      {'title': 'LAPORAN &\nTUTUP BUKU', 'subtitle': 'Cermin Laba', 'icon': Icons.analytics_rounded, 'color': Colors.black87, 'type': 'laporan', 'page': const CerminLabaPage()},
     ];
 
     return Scaffold(
@@ -114,7 +93,6 @@ class MasterDataPage extends StatelessWidget {
               if (type == 'hutang') { _showHutangMenu(context); return; }
               if (type == 'pembelian') { _showPembelianMenu(context); return; }
               if (type == 'piutang') { _showPiutangMenu(context); return; }
-              if (type == 'laporan') { _showLaporanMenu(context); return; }
               final page = m['page'] as Widget?;
               if (page!= null) Navigator.push(context, MaterialPageRoute(builder: (_) => page));
             },

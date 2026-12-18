@@ -40,6 +40,7 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
     String? notes, DateTime? customDate, String? newRack, String? variantId, bool skipMinus=false,
     String? customerName, String? paymentStatus, int? tierHarga, double? hargaJualDipakai, double? totalTransaksi,
   }) async {
+    await db.pastikanTanggalTerbuka(customDate ?? DateTime.now(), aksi: 'Mutasi stok'); // [CERMIN-LABA]
     final prod = await (select(products)..where((p)=> p.id.equals(productId))).getSingleOrNull();
     if(prod==null) throw Exception('Produk $productId tidak ada');
     final sebelum = prod.stock; final hppLama = prod.buyPrice; final sesudah = sebelum + qty;
@@ -167,6 +168,7 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
     return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.keluar, qty: -qty.abs(), hargaBeliMasuk: 0, refNo: refNo, userId: userId, notes: notes));
   }
   Future<void> catatOpname({required String productId, required double stokFisik, required String refNo, required String userId, String? notes, String? newRack, DateTime? date}) async {
+    await db.pastikanTanggalTerbuka(date ?? DateTime.now(), aksi: 'Stok opname'); // [CERMIN-LABA]
     await _tolakBilaPaket(productId); // [PAKET-RAKIT]
     final prod = await (select(products)..where((p)=> p.id.equals(productId))).getSingleOrNull(); if(prod==null) return;
     final selisih = stokFisik - prod.stock;
