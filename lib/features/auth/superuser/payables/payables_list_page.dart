@@ -5,6 +5,7 @@ import 'package:ud_putra_kasir/core/database/daos/payables_dao.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/filter_cari_tanggal.dart';
 import '../widgets/cermin_arus.dart';
+import '../widgets/sheet_bayar_kalender.dart';
 import 'payable_detail_page.dart';
 import 'widgets/payable_alert_banner.dart';
 import 'widgets/payable_card.dart';
@@ -21,6 +22,7 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
   String _filter = 'Semua';
   String _cari = '';
   DateTimeRange? _rentang;
+  DateTime? _tanggalBayar; // [BAYAR-KALENDER]
 
   @override
   Widget build(BuildContext context) {
@@ -134,9 +136,24 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
             KalenderPanas(
               judul: 'Kalender Bayar — bulan ini',
               perTanggal: perTanggal,
-              onTapTanggal: (t) => setState(
-                  () => _rentang = DateTimeRange(start: t, end: t)),
+              tanggalTerpilih: _tanggalBayar,
+              onTapTanggal: (t) => setState(() {
+                _tanggalBayar = t;
+                _rentang = DateTimeRange(start: t, end: t);
+              }),
             ),
+            if (_tanggalBayar != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                child: InputChip(
+                  label: Text(
+                      'Tanggal Bayar ${_tanggalBayar!.day}/${_tanggalBayar!.month}/${_tanggalBayar!.year}'),
+                  onDeleted: () => setState(() {
+                    _tanggalBayar = null;
+                    _rentang = null;
+                  }),
+                ),
+              ),
             DonutKetergantungan(perNama: perSupplier, total: totalSisa),
             TreemapGrade(judul: 'Hutang per Supplier', kotak: kotakSupplier),
             Top5Batang(judul: 'Top 5 Hutang Supplier', perNama: perSupplier),
@@ -173,11 +190,33 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
                   payable: p,
                   supplierName: p.supplierName ?? '-',
                   isFiktif: fiktifSnap.data ?? false,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => PayableDetailPage(payable: p)),
-                  ),
+                  onTap: () {
+                    // [BAYAR-KALENDER] Dari kalender: tap faktur langsung
+                    // sheet bayar tanggal terpilih. Tanpa kalender: detail.
+                    if (_tanggalBayar != null && p.remainingAmount > 0) {
+                      showSheetBayarKalender(
+                        context,
+                        judul: 'Bayar Hutang',
+                        nama: p.supplierName ?? '-',
+                        invoice: p.purchaseId ?? p.id,
+                        sisa: p.remainingAmount,
+                        tanggalAwal: _tanggalBayar!,
+                        onSelesai: (nominal, metode, tanggal) =>
+                            dao.bayarAngsuranHutang(
+                          payableId: p.id,
+                          nominalBayar: nominal,
+                          paymentMethod: metode,
+                          paymentDate: tanggal,
+                        ),
+                      );
+                    } else {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => PayableDetailPage(payable: p)),
+                      );
+                    }
+                  },
                 ),
               ),
             const SizedBox(height: 16),

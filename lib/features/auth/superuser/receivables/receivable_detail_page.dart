@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
+import '../widgets/sheet_bayar_kalender.dart';
 
 // [PIUTANG] Detail piutang customer: info, terima bayaran, riwayat.
 // Menyamai detail hutang supplier. Bayar tunai penuh = lunas.
@@ -32,46 +33,24 @@ class ReceivableDetailPage extends ConsumerWidget {
   }
 
   Future<void> _bayar(BuildContext context, WidgetRef ref) async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Terima Bayaran — $customerName'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Sisa ${formatRupiah(receivable.remainingAmount)}',
-                  style: const TextStyle(fontSize: 12, color: Colors.grey))),
-          const SizedBox(height: 8),
-          TextField(
-            controller: ctrl,
-            keyboardType:
-                const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [RupiahInputFormatter()],
-            decoration: const InputDecoration(
-                labelText: 'Nominal Tunai', prefixText: 'Rp '),
-          ),
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Batal')),
-          ElevatedButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Simpan')),
-        ],
-      ),
+    // [BAYAR-KALENDER] Sheet sama: tanggal + metode + Selesai.
+    final ok = await showSheetBayarKalender(
+      context,
+      judul: 'Terima Bayaran',
+      nama: customerName,
+      invoice: receivable.invoiceNo ?? receivable.id,
+      sisa: receivable.remainingAmount,
+      tanggalAwal: DateTime.now(),
+      onSelesai: (nominal, metode, tanggal) =>
+          ref.read(localDatabaseProvider).receivablesDao.bayarAngsuranPiutang(
+                receivableId: receivable.id,
+                nominalBayar: nominal,
+                paymentMethod: metode,
+                userId: 'owner-01',
+                paymentDate: tanggal,
+              ),
     );
-    if (ok != true) return;
-    final nominal = parseRupiah(ctrl.text);
-    if (nominal <= 0) return;
-    await ref.read(localDatabaseProvider).receivablesDao.bayarAngsuranPiutang(
-          receivableId: receivable.id,
-          nominalBayar: nominal,
-          paymentMethod: 'CASH',
-          userId: 'owner-01',
-        );
-    if (context.mounted) Navigator.pop(context);
+    if (ok && context.mounted) Navigator.pop(context);
   }
 
   @override
@@ -118,7 +97,7 @@ class ReceivableDetailPage extends ConsumerWidget {
               style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF00A65A)),
               onPressed: () => _bayar(context, ref),
-              child: const Text('TERIMA BAYARAN TUNAI',
+              child: const Text('TERIMA BAYARAN',
                   style: TextStyle(
                       color: Colors.white, fontWeight: FontWeight.bold)),
             ),
@@ -153,7 +132,7 @@ class ReceivableDetailPage extends ConsumerWidget {
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             title: Text(
-                                '${p.paymentDate.toString().substring(0, 10)} • ${p.notes ?? p.paymentMethod ?? '-'}',
+                                '${p.paymentDate.toString().substring(0, 10)} • ${p.paymentMethod ?? '-'} • ${p.notes ?? ''}',
                                 style: const TextStyle(fontSize: 12)),
                             trailing: Text(formatRupiah(p.amount),
                                 style: const TextStyle(

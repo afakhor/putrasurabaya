@@ -54,8 +54,10 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
    ..orderBy([OrderingTerm.asc(payables.dueDate)]);
     return q.watch().map((rows) => rows.map((r) => PayableWithSupplier(payable: r.readTable(payables), supplier: r.readTable(suppliers))).toList());
   }
-  Future<bool> bayarAngsuranHutang({required String payableId, required double nominalBayar, required String paymentMethod, String? notes}) async {
-    await db.pastikanTanggalTerbuka(DateTime.now(), aksi: 'Pembayaran hutang'); // [CERMIN-LABA]
+  // [BAYAR-KALENDER] Tanggal bayar dari kalender terpilih.
+  Future<bool> bayarAngsuranHutang({required String payableId, required double nominalBayar, required String paymentMethod, String? notes, DateTime? paymentDate}) async {
+    final tanggalBayar = paymentDate ?? DateTime.now();
+    await db.pastikanTanggalTerbuka(tanggalBayar, aksi: 'Pembayaran hutang'); // [CERMIN-LABA]
     if (nominalBayar <= 0) throw Exception('Nominal tidak valid');
     return transaction(() async {
       final item = await (select(payables)..where((tbl) => tbl.id.equals(payableId))).getSingleOrNull();
@@ -66,20 +68,20 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
       final newStatus = DebtStatus.tentukanStatus(newRemaining, actualBayar);
       final oldSisa = item.remainingAmount;
       await (update(payables)..where((tbl) => tbl.id.equals(payableId))).write(
-        PayablesCompanion(paidAmount: Value(newPaid), remainingAmount: Value(newRemaining < 0? 0 : newRemaining), status: Value(newStatus), isSynced: const Value(false), updatedAt: Value(DateTime.now()))
+        PayablesCompanion(paidAmount: Value(newPaid), remainingAmount: Value(newRemaining < 0? 0 : newRemaining), remaining: Value(newRemaining < 0? 0 : newRemaining), status: Value(newStatus), isSynced: const Value(false), updatedAt: Value(DateTime.now()))
       );
       await into(debtPayments).insert(DebtPaymentsCompanion.insert(
         id: 'PAY-AP-${DateTime.now().millisecondsSinceEpoch}',
         refId: Value(payableId), type: Value('payable'), userId: const Value('system'),
         amount: Value(actualBayar), paymentMethod: Value(paymentMethod), notes: Value(notes?? 'Angsuran Hutang'),
-        isSynced: const Value(false), paymentDate: Value(DateTime.now())
+        isSynced: const Value(false), paymentDate: Value(tanggalBayar)
       ));
       final logId = 'LOG-PAY-${DateTime.now().microsecondsSinceEpoch}';
       await into(auditLogs).insert(AuditLogsCompanion.insert(
         id: logId, userId: 'owner-01', userRole: const Value('owner'), actionType: 'BAYAR_HUTANG',
         tblName: const Value('payables'), referenceId: Value(item.purchaseId?? payableId), recordId: Value(payableId),
         oldValue: Value('{"sisa_lama":$oldSisa}'), newValue: Value('{"bayar":$actualBayar,"sisa_baru":$newRemaining}'),
-        description: Value('BAYAR HUTANG ${item.purchaseId} Supplier ${item.supplierName} Bayar $actualBayar Sisa $oldSisa -> $newRemaining via $paymentMethod ${notes??""}'),
+        description: Value('BAYAR HUTANG ${item.purchaseId} Supplier ${item.supplierName} Bayar $actualBayar Sisa $oldSisa -> $newRemaining via $paymentMethod tanggal $tanggalBayar ${notes??""}'),
       ));
       if(item.daysOverdue > 7){
         await into(fraudAlerts).insert(FraudAlertsCompanion.insert(

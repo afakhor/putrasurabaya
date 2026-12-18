@@ -216,11 +216,11 @@ class LocalDatabase extends _$LocalDatabase {
     });
   }
   
-  Future<void> onPayablePaid({required String invoiceNo, required double amount, required String userId}) async { 
+  Future<void> onPayablePaid({required String invoiceNo, required double amount, required String userId, String paymentMethod = 'TUNAI', DateTime? paymentDate}) async { 
     var payable = await (select(payables)..where((t)=> t.purchaseId.equals(invoiceNo))).getSingleOrNull(); 
     payable??= await (select(payables)..where((t)=> t.id.equals(invoiceNo))).getSingleOrNull(); 
     if(payable==null) throw Exception('Payable $invoiceNo tidak ditemukan'); 
-    await payablesDao.bayarAngsuranHutang(payableId: payable.id, nominalBayar: amount, paymentMethod: 'CASH', notes: 'Bayar via Invoice $invoiceNo by $userId'); 
+    await payablesDao.bayarAngsuranHutang(payableId: payable.id, nominalBayar: amount, paymentMethod: paymentMethod, paymentDate: paymentDate, notes: 'Bayar via Invoice $invoiceNo by $userId'); 
   }
 
   // INI YANG HILANG DI VERSI BARU KAMU - SAYA KEMBALIKAN BIAR PEMBELIAN IN_TRANSIT TETAP JALAN

@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
+import '../widgets/sheet_bayar_kalender.dart';
 
 class PurchaseInputPage extends ConsumerStatefulWidget {
   const PurchaseInputPage({super.key});
@@ -21,6 +22,7 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
   final List<PurchaseItemsCompanion> items = [];
   final Map<String, ProductData> productCache = {};
   String bayarMode = 'TEMPO';
+  String metodeBayar = 'TUNAI'; // [BAYAR-KALENDER]
   final dpCtrl = TextEditingController(text: '0');
   File? notaFoto; // OPTIONAL - boleh kosong
   final fmt = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 2);
@@ -64,6 +66,7 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
         const Divider(),
         const Text('Mode Bayar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
         Row(children: [ _chip('CASH','Lunas'), _chip('TEMPO','Tempo'), _chip('DP','DP') ]),
+        if (bayarMode != 'TEMPO' || dp > 0) PilihanMetodeBayar(metode: metodeBayar, onPilih: (m) => setState(() => metodeBayar = m)),
         if (bayarMode == 'DP') TextField(controller: dpCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'Nominal DP', prefixText: 'Rp '), onChanged: (_) => setState(() {})),
         const SizedBox(height: 12),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Item', style: TextStyle(fontWeight: FontWeight.bold)), ElevatedButton.icon(icon: const Icon(Icons.add, size: 16), label: const Text('Tambah'), onPressed: () => _addBarang(db))]),
@@ -129,6 +132,7 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
           totalAmount: total,
           paidAmount: drift.Value(total - sisa),
           debtAmount: drift.Value(sisa),
+          paymentMethod: drift.Value(total - sisa > 0 ? metodeBayar.toLowerCase() : 'tempo'),
           dueDate: drift.Value(dueDate),
           userId: 'owner-01', // FIX: String bukan Value
           createdAt: drift.Value(orderDate),
@@ -139,7 +143,7 @@ class _PurchaseInputPageState extends ConsumerState<PurchaseInputPage> {
       if (bayarMode == 'DP' && parseRupiah(dpCtrl.text) >0) {
         final payable = await (db.select(db.payables)..where((t) => t.purchaseId.equals(id))).getSingleOrNull();
         if (payable != null) {
-          await db.payablesDao.bayarAngsuranHutang(payableId: payable.id, nominalBayar: parseRupiah(dpCtrl.text), paymentMethod: 'DP CASH', notes: 'DP awal $id');
+          await db.payablesDao.bayarAngsuranHutang(payableId: payable.id, nominalBayar: parseRupiah(dpCtrl.text), paymentMethod: 'DP $metodeBayar', notes: 'DP awal $id');
         }
       }
       if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Sukses $id ${notaFoto==null?'(tanpa foto)':'(dengan foto)'}'))); Navigator.pop(context); }

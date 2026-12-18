@@ -92,12 +92,14 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
         await (update(customers)..where((tbl)=>tbl.id.equals(customerId))).write(CustomersCompanion(sisaHutang: Value(newDebt), isSynced: const Value(false), updatedAt: Value(now)));
       }
       if(dpAmount>0){
-        await into(debtPayments).insert(DebtPaymentsCompanion.insert(id: 'PAY-AR-${now.microsecondsSinceEpoch}', refId: Value(receivableId), type: Value('receivable'), userId: Value(userId??'SYSTEM'), amount: Value(dpAmount), paymentMethod: Value(paymentMethod), notes: const Value('Uang Muka / DP'), isSynced: const Value(false), paymentDate: Value(now)));
+        await into(debtPayments).insert(DebtPaymentsCompanion.insert(id: 'PAY-AR-${now.microsecondsSinceEpoch}', refId: Value(receivableId), type: Value('receivable'), userId: Value(userId??'SYSTEM'), amount: Value(dpAmount), paymentMethod: Value(paymentMethod), notes: const Value('Uang Muka / DP'), isSynced: const Value(false), paymentDate: Value(invoiceDate ?? now)));
       }
     });
   }
-  Future<bool> bayarAngsuranPiutang({required String receivableId, required double nominalBayar, required String paymentMethod, required String userId, String? proofImage, String? notes}) async {
-    await db.pastikanTanggalTerbuka(DateTime.now(), aksi: 'Pembayaran piutang'); // [CERMIN-LABA]
+  // [BAYAR-KALENDER] Tanggal bayar dari kalender terpilih.
+  Future<bool> bayarAngsuranPiutang({required String receivableId, required double nominalBayar, required String paymentMethod, required String userId, String? proofImage, String? notes, DateTime? paymentDate}) async {
+    final tanggalBayar = paymentDate ?? DateTime.now();
+    await db.pastikanTanggalTerbuka(tanggalBayar, aksi: 'Pembayaran piutang'); // [CERMIN-LABA]
     if(nominalBayar<=0) throw Exception('Nominal tidak valid');
     return transaction(() async {
       final now=DateTime.now();
@@ -117,7 +119,7 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
           await (update(customers)..where((tbl)=>tbl.id.equals(item.customerId!))).write(CustomersCompanion(sisaHutang: Value(sisa<0?0.0:sisa), isSynced: const Value(false), updatedAt: Value(now)));
         }
       }
-      await into(debtPayments).insert(DebtPaymentsCompanion.insert(id: 'PAY-AR-${now.microsecondsSinceEpoch}', refId: Value(receivableId), type: Value('receivable'), userId: Value(userId), amount: Value(actualBayar), paymentMethod: Value(paymentMethod), proofImage: Value(proofImage), notes: Value(notes??(newStatus==DebtStatus.paid||newStatus==DebtStatus.lunas?'Pelunasan':'Angsuran')), isSynced: const Value(false), paymentDate: Value(now)));
+      await into(debtPayments).insert(DebtPaymentsCompanion.insert(id: 'PAY-AR-${now.microsecondsSinceEpoch}', refId: Value(receivableId), type: Value('receivable'), userId: Value(userId), amount: Value(actualBayar), paymentMethod: Value(paymentMethod), proofImage: Value(proofImage), notes: Value(notes??(newStatus==DebtStatus.paid||newStatus==DebtStatus.lunas?'Pelunasan':'Angsuran')), isSynced: const Value(false), paymentDate: Value(tanggalBayar)));
       return true;
     });
   }

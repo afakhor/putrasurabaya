@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/database/daos/payables_dao.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
+import '../widgets/sheet_bayar_kalender.dart';
 
 class PayableDetailPage extends ConsumerStatefulWidget {
   final PayableData payable;
@@ -68,18 +69,31 @@ class _PayableDetailPageState extends ConsumerState<PayableDetailPage> {
             return Column(children: hist.map((h) => ListTile(dense: true, leading: const Icon(Icons.payment, size: 16), title: Text('${fmt.format(h.amount)} - ${h.paymentMethod}', style: const TextStyle(fontSize: 12)), subtitle: Text('${DateFormat('dd MMM HH:mm').format(h.paymentDate)} ${h.notes ?? ""}', style: const TextStyle(fontSize: 10)))).toList());
           }),
           const SizedBox(height: 24),
-          SizedBox(width: double.infinity, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700), icon: const Icon(Icons.payment, color: Colors.white), label: const Text('Bayar Hutang Ini (Wajib InvoiceNo)', style: TextStyle(color: Colors.white)), onPressed: () => _bayarDialog(invNo))),
+          if (widget.payable.remainingAmount > 0) SizedBox(width: double.infinity, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700), icon: const Icon(Icons.payment, color: Colors.white), label: const Text('Bayar Hutang Ini', style: TextStyle(color: Colors.white)), onPressed: () => _bayarDialog(invNo))),
           const SizedBox(height: 100),
         ],
       ),
     );
   }
 
-  void _bayarDialog(String invNo) {
-    final ctrl = TextEditingController();
-    showDialog(context: context, builder: (c) => AlertDialog(title: Text('Bayar $invNo'), content: TextField(controller: ctrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'Nominal', prefixText: 'Rp ')), actions: [
-      TextButton(onPressed: () => Navigator.pop(c), child: const Text('Batal')),
-      ElevatedButton(onPressed: () async { final nom = parseRupiah(ctrl.text); if (nom <= 0) return; await ref.read(localDatabaseProvider).onPayablePaid(invoiceNo: invNo, amount: nom, userId: 'owner-01'); if (mounted) Navigator.pop(c); }, child: const Text('Bayar')),
-    ]));
+  Future<void> _bayarDialog(String invNo) async {
+    // [BAYAR-KALENDER] Sheet sama: tanggal + metode + Selesai.
+    final ok = await showSheetBayarKalender(
+      context,
+      judul: 'Bayar Hutang',
+      nama: widget.payable.supplierName ?? '-',
+      invoice: invNo,
+      sisa: widget.payable.remainingAmount,
+      tanggalAwal: DateTime.now(),
+      onSelesai: (nominal, metode, tanggal) =>
+          ref.read(localDatabaseProvider).onPayablePaid(
+                invoiceNo: invNo,
+                amount: nominal,
+                userId: 'owner-01',
+                paymentMethod: metode,
+                paymentDate: tanggal,
+              ),
+    );
+    if (ok && mounted) setState(() {});
   }
 }

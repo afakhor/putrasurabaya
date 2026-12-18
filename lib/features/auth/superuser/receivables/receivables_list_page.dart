@@ -4,6 +4,7 @@ import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/filter_cari_tanggal.dart';
 import '../widgets/cermin_arus.dart';
+import '../widgets/sheet_bayar_kalender.dart';
 import 'receivable_detail_page.dart';
 
 // [SATU-HALAMAN] Piutang Customer: ringkasan + grafik aging + daftar
@@ -20,6 +21,7 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
   String _filter = 'Semua';
   String _cari = '';
   DateTimeRange? _rentang;
+  DateTime? _tanggalBayar; // [BAYAR-KALENDER]
 
   int _telat(ReceivableData r) => r.dueDate == null
       ? -999
@@ -143,9 +145,24 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
             KalenderPanas(
               judul: 'Kalender Tagih — bulan ini',
               perTanggal: perTanggal,
-              onTapTanggal: (t) => setState(
-                  () => _rentang = DateTimeRange(start: t, end: t)),
+              tanggalTerpilih: _tanggalBayar,
+              onTapTanggal: (t) => setState(() {
+                _tanggalBayar = t;
+                _rentang = DateTimeRange(start: t, end: t);
+              }),
             ),
+            if (_tanggalBayar != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                child: InputChip(
+                  label: Text(
+                      'Tanggal Bayar ${_tanggalBayar!.day}/${_tanggalBayar!.month}/${_tanggalBayar!.year}'),
+                  onDeleted: () => setState(() {
+                    _tanggalBayar = null;
+                    _rentang = null;
+                  }),
+                ),
+              ),
             TreemapGrade(judul: 'Grade Customer', kotak: kotakGrade),
             Top5Batang(judul: 'Top 5 Piutang Customer', perNama: perCustomer),
             Padding(
@@ -193,13 +210,36 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
                   margin:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   child: ListTile(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ReceivableDetailPage(
-                            receivable: r, customerName: nama),
-                      ),
-                    ),
+                    onTap: () {
+                      // [BAYAR-KALENDER] Dari kalender: tap faktur langsung
+                      // sheet bayar tanggal terpilih. Tanpa kalender: detail.
+                      if (_tanggalBayar != null && !lunas) {
+                        showSheetBayarKalender(
+                          context,
+                          judul: 'Terima Bayaran',
+                          nama: nama,
+                          invoice: r.invoiceNo ?? r.id,
+                          sisa: r.remainingAmount,
+                          tanggalAwal: _tanggalBayar!,
+                          onSelesai: (nominal, metode, tanggal) =>
+                              db.receivablesDao.bayarAngsuranPiutang(
+                            receivableId: r.id,
+                            nominalBayar: nominal,
+                            paymentMethod: metode,
+                            userId: 'owner-01',
+                            paymentDate: tanggal,
+                          ),
+                        );
+                      } else {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ReceivableDetailPage(
+                                receivable: r, customerName: nama),
+                          ),
+                        );
+                      }
+                    },
                     leading: CircleAvatar(
                       backgroundColor: warna,
                       child: Text(lunas ? '✓' : '${telat > 0 ? telat : 0}d',

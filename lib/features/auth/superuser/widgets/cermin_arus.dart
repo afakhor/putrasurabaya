@@ -238,11 +238,14 @@ class KalenderPanas extends StatelessWidget {
   final String judul;
   final Map<int, double> perTanggal;
   final ValueChanged<DateTime> onTapTanggal;
+  // [BAYAR-KALENDER] Tanggal bayar terpilih ditandai jelas.
+  final DateTime? tanggalTerpilih;
   const KalenderPanas(
       {super.key,
       required this.judul,
       required this.perTanggal,
-      required this.onTapTanggal});
+      required this.onTapTanggal,
+      this.tanggalTerpilih});
   @override
   Widget build(BuildContext context) {
     final sekarang = DateTime.now();
@@ -284,6 +287,12 @@ class KalenderPanas extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                       color: warna(nilai),
+                      border: tanggalTerpilih != null &&
+                              tanggalTerpilih!.year == sekarang.year &&
+                              tanggalTerpilih!.month == sekarang.month &&
+                              tanggalTerpilih!.day == hari
+                          ? Border.all(color: Colors.black, width: 2.5)
+                          : null,
                       borderRadius: BorderRadius.circular(6)),
                   alignment: Alignment.center,
                   child: Text('$hari',
@@ -299,7 +308,7 @@ class KalenderPanas extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-              'Makin merah, makin besar uang jatuh tempo hari itu. Tap tanggal untuk filter daftar.',
+              'Tap tanggal: faktur jatuh tempo hari itu tampil, tanggal itu jadi tanggal bayar.',
               style: TextStyle(fontSize: 11, color: Colors.grey)),
         ]),
       ),

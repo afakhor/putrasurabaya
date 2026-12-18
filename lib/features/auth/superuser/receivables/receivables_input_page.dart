@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'invoice_generator.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
+import '../widgets/sheet_bayar_kalender.dart';
 
 // Provider lokal - tidak perlu import user_dao.dart lagi
 final allCustomersStreamProvider = StreamProvider<List<CustomerData>>((ref) {
@@ -25,6 +26,7 @@ class _ReceivablesInputPageState extends ConsumerState<ReceivablesInputPage> {
   CustomerData? _selectedCustomer;
   UserData? _selectedSales;
   String _kenapaNgendap = 'MACET';
+  String _metodeDp = 'TUNAI'; // [BAYAR-KALENDER]
   final _totalCtrl = TextEditingController();
   final _dpCtrl = TextEditingController(text: '0');
   DateTime _dueDate = DateTime.now().add(const Duration(days: 14));
@@ -42,7 +44,7 @@ class _ReceivablesInputPageState extends ConsumerState<ReceivablesInputPage> {
     if (!_formKey.currentState!.validate() || _selectedCustomer == null) return;
     final total = parseRupiah(_totalCtrl.text);
     final db = ref.read(localDatabaseProvider);
-    await db.receivablesDao.catatPiutangBaru(transactionId: _autoInvoice, customerId: _selectedCustomer!.id, totalAmount: total, dpAmount: parseRupiah(_dpCtrl.text), dueDate: _dueDate, salesId: _selectedSales?.id, kenapaNgendap: _kenapaNgendap, invoiceDate: DateTime.now());
+    await db.receivablesDao.catatPiutangBaru(transactionId: _autoInvoice, customerId: _selectedCustomer!.id, totalAmount: total, dpAmount: parseRupiah(_dpCtrl.text), dueDate: _dueDate, paymentMethod: _metodeDp, salesId: _selectedSales?.id, kenapaNgendap: _kenapaNgendap, invoiceDate: DateTime.now());
     if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Piutang $_autoInvoice disimpan'))); Navigator.pop(context); }
   }
 
@@ -65,7 +67,7 @@ class _ReceivablesInputPageState extends ConsumerState<ReceivablesInputPage> {
             salesAsync.when(data: (list) => DropdownButtonFormField<UserData>(value: _selectedSales, decoration: const InputDecoration(labelText: 'Salesman', border: OutlineInputBorder()), items: list.map((s) => DropdownMenuItem(value: s, child: Text(s.name))).toList(), onChanged: (v)=> setState(()=>_selectedSales=v)), loading: ()=> const SizedBox(), error: (_,__)=> const SizedBox()),
             const SizedBox(height: 12),
             TextFormField(controller: _dpCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'DP / Dibayar Awal', prefixText: 'Rp ', border: OutlineInputBorder())),
-            const SizedBox(height: 12),
+            PilihanMetodeBayar(metode: _metodeDp, onPilih: (m) => setState(() => _metodeDp = m)),
             TextFormField(controller: _totalCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText: 'Total *', prefixText: 'Rp ', border: OutlineInputBorder()), validator: (v)=> v!.isEmpty? 'Wajib' : null),
             const SizedBox(height: 20),
             ElevatedButton(onPressed: _simpan, child: const Text('SIMPAN')),

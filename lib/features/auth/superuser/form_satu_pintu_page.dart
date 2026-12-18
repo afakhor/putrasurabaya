@@ -20,6 +20,7 @@ import '../../../core/database/local_database.dart';
 import '../../../core/security/paten_guard.dart'; // [PENGAMAN-OFFLINE] cek tersebar
 import '../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP di samping harga
 import '../../../core/database/daos/paket_rakit_dao.dart'; // [PAKET-RAKIT] info paket
+import 'widgets/sheet_bayar_kalender.dart'; // [BAYAR-KALENDER] metode DP
 
 enum _Mode { barang, fakturCustomer, supplier, mutasi }
 
@@ -99,6 +100,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   final _dibayarJualC = TextEditingController();
   // Kategori bayar: 0=Cash, 30/45/60/90=tempo hari, -1=tempo >90 (isi sendiri).
   int _tempoJualHari = 0;
+  String _metodeJual = 'TUNAI'; // [BAYAR-KALENDER]
   final _tempoJualCustomC = TextEditingController(text: '120');
 
   // --- Mode Supplier ---
@@ -108,6 +110,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   final List<_Baris> _itemBeli = [];
   final _dibayarBeliC = TextEditingController();
   int _tempoBeliHari = 0; // sama seperti _tempoJualHari
+  String _metodeBeli = 'TUNAI'; // [BAYAR-KALENDER]
   final _tempoBeliCustomC = TextEditingController(text: '120');
   final _namaSupplierC = TextEditingController();
   final _waSupplierC = TextEditingController();
@@ -1113,6 +1116,10 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
             uang: true,
             hint: 'Kosong = belum bayar sama sekali',
             onChanged: (_) => setState(() {})),
+      if (dibayar > 0)
+        PilihanMetodeBayar(
+            metode: _metodeJual,
+            onPilih: (m) => setState(() => _metodeJual = m)),
       if (sisa > 0) ...[
         _kotakTotal('Sisa Piutang', sisa, warna: Colors.red),
         Padding(
@@ -1167,7 +1174,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         payAmount: Value(dibayar),
         remainingDebt: Value(sisa),
         changeAmount: Value(kembali),
-        paymentMethod: Value(sisa <= 0 ? 'cash' : 'credit'),
+        paymentMethod: Value(dibayar > 0 ? _metodeJual.toLowerCase() : 'credit'),
         status:
             Value(sisa <= 0 ? 'paid' : (dibayar > 0 ? 'partial' : 'unpaid')),
         dueDate: Value(
@@ -1339,6 +1346,10 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
             uang: true,
             hint: 'Kosong = belum bayar sama sekali',
             onChanged: (_) => setState(() {})),
+      if (dibayar > 0)
+        PilihanMetodeBayar(
+            metode: _metodeBeli,
+            onPilih: (m) => setState(() => _metodeBeli = m)),
       if (sisa > 0) ...[
         _kotakTotal('Sisa Hutang', sisa, warna: Colors.red),
         Padding(
@@ -1394,6 +1405,8 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         totalAmount: total,
         paidAmount: Value(dibayar),
         debtAmount: Value(sisa),
+        paymentMethod:
+            Value(dibayar > 0 ? _metodeBeli.toLowerCase() : 'tempo'),
         dueDate: Value(
             sisa > 0 ? DateTime.now().add(Duration(days: hariTempo)) : null),
         status: Value(sisa > 0 ? 'belum_lunas' : 'lunas'),
