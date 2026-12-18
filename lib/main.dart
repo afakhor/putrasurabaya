@@ -19,8 +19,16 @@ import 'features/auth/rooms/salesman_shell.dart';
 
 // [PatenGate] Saklar pengaman trial offline. Tetap false sampai Wingchun
 // siap menjual versi trial; ubah di sini saja, semua cek mengikuti.
+// Standar kata kunci PatenGate: header trial persisten dari
+// MaterialApp.builder (sebelum/sesudah login, semua role/route),
+// countdown hidup berkala + resumed, dan halaman terkunci saat habis.
 const bool PATEN_AKTIF = false;
 const int BATAS_JAM_TRIAL = 48;
+
+// [PatenGate] Status cek awal/berkala dibaca header global. Null berarti
+// cek awal masih berjalan; header hanya menampilkan TRIAL dan belum
+// memanggil cek berkala supaya tidak balapan dengan migrasi penanda.
+final ValueNotifier<HasilPaten?> _statusPaten = ValueNotifier<HasilPaten?>(null);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,7 +58,14 @@ class MyApp extends StatelessWidget {
       theme: initialTheme.themeData.copyWith(platform: TargetPlatform.android),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
-        child: initialTheme.backgroundBuilder(child: child ?? const SizedBox()),
+        // [PatenGate] Header global di atas Navigator: banner trial
+        // persisten sebelum/sesudah login dan semua route. Saat saklar
+        // false widget header tidak dipasang sama sekali.
+        child: PATEN_AKTIF
+            ? _PatenHeaderGlobal(
+                child: initialTheme.backgroundBuilder(child: child ?? const SizedBox()),
+              )
+            : initialTheme.backgroundBuilder(child: child ?? const SizedBox()),
       ),
       home: const PatenGate(),
     );
@@ -67,6 +82,17 @@ class _PatenGateState extends State<PatenGate> {
   bool isLocked = false;
   String lockReason = "";
   final _secure = const FlutterSecureStorage();
+
+  void _selesaiCek(HasilPaten hasil) {
+    _statusPaten.value = hasil;
+    if (mounted) {
+      setState(() {
+        loading = false;
+        isLocked = hasil.terkunci;
+        lockReason = hasil.alasan;
+      });
+    }
+  }
 
   // [PENGAMAN-OFFLINE] Penanda baru tidak lagi memakai kunci AES yang
   // tertulis utuh. Isinya payload waktu + HMAC native yang kuncinya
@@ -158,12 +184,12 @@ class _PatenGateState extends State<PatenGate> {
 
     // 1. Cek Root dulu
     if(await _isRooted()){
-      setState((){loading=false; isLocked=true; lockReason="Perangkat terdeteksi ROOT. Hubungi Developer.";});
+      _selesaiCek(const HasilPaten(terkunci: true, alasan: "Perangkat terdeteksi ROOT. Hubungi Developer."));
       return;
     }
     // 2. Cek Frida
     if(await _isHooked()){
-      setState((){loading=false; isLocked=true; lockReason="Deteksi debugging ilegal.";});
+      _selesaiCek(const HasilPaten(terkunci: true, alasan: "Deteksi debugging ilegal."));
       return;
     }
 
@@ -199,14 +225,14 @@ class _PatenGateState extends State<PatenGate> {
     }
 
     if (kandidat.isNotEmpty && penanda == null) {
-      setState((){loading=false; isLocked=true; lockReason="Lisensi rusak.";});
+      _selesaiCek(const HasilPaten(terkunci: true, alasan: "Lisensi rusak."));
       return;
     }
 
     if (penanda != null &&
         realNow.millisecondsSinceEpoch <
             penanda.awal - const Duration(hours: 1).inMilliseconds) {
-      setState((){loading=false; isLocked=true; lockReason="Waktu perangkat tidak valid.";});
+      _selesaiCek(const HasilPaten(terkunci: true, alasan: "Waktu perangkat tidak valid."));
       return;
     }
 
@@ -230,13 +256,7 @@ class _PatenGateState extends State<PatenGate> {
       }
     }
 
-    if (mounted) {
-      setState(() {
-        loading = false;
-        isLocked = hasil.terkunci;
-        lockReason = hasil.alasan;
-      });
-    }
+    _selesaiCek(hasil);
   }
 
   @override void initState() { super.initState(); _cekPaten(); }
@@ -245,6 +265,116 @@ class _PatenGateState extends State<PatenGate> {
     if(loading) return const Scaffold(backgroundColor: Colors.transparent, body: Center(child: CircularProgressIndicator()));
     if(isLocked) return _HalamanTerkunci(reason: lockReason);
     return const AppEntry();
+  }
+}
+
+
+// [PatenGate] Header trial persisten standar kata kunci PatenGate.
+// Hanya dipasang bila PATEN_AKTIF true. Cek berkala maksimal tiap
+// 30 detik dan saat resumed, tidak tumpang tindih, dan tidak mulai
+// sebelum cek awal PatenGate selesai. Bila terkunci/trial habis,
+// Navigator/shell diganti halaman terkunci yang sama.
+class _PatenHeaderGlobal extends StatefulWidget {
+  final Widget child;
+  const _PatenHeaderGlobal({required this.child});
+
+  @override
+  State<_PatenHeaderGlobal> createState() => _PatenHeaderGlobalState();
+}
+
+class _PatenHeaderGlobalState extends State<_PatenHeaderGlobal>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+  bool _sedangCek = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _cekBerkala(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _cekBerkala();
+  }
+
+  Future<void> _cekBerkala() async {
+    if (_sedangCek || _statusPaten.value == null) return;
+    if (_statusPaten.value!.terkunci) {
+      _timer?.cancel();
+      return;
+    }
+    _sedangCek = true;
+    try {
+      final hasil = await PatenGuard.cek();
+      _statusPaten.value = hasil;
+      if (hasil.terkunci) _timer?.cancel();
+    } finally {
+      _sedangCek = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<HasilPaten?>(
+      valueListenable: _statusPaten,
+      builder: (context, hasil, _) {
+        final tampilan = keputusanTampilanPaten(
+          aktif: PATEN_AKTIF,
+          hasil: hasil,
+        );
+        if (tampilan == TampilanPaten.sembunyi) return widget.child;
+        if (tampilan == TampilanPaten.terkunci) {
+          return _HalamanTerkunci(reason: hasil?.alasan ?? '');
+        }
+        final sisa = hasil?.sisa ?? Duration.zero;
+        final teks = hasil == null
+            ? 'TRIAL'
+            : 'TRIAL SISA: ${formatSisaTrialPaten(sisa).toUpperCase()}';
+        final media = MediaQuery.of(context);
+        return Column(
+          children: [
+            SafeArea(
+              bottom: false,
+              child: Container(
+                width: double.infinity,
+                color: Colors.orange,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Text(
+                  teks,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: MediaQuery(
+                data: media.copyWith(
+                  padding: media.padding.copyWith(top: 0),
+                  viewPadding: media.viewPadding.copyWith(top: 0),
+                ),
+                child: widget.child,
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -278,20 +408,11 @@ class AppEntry extends ConsumerWidget {
     if (sessionAsync.isLoading) return const Scaffold(backgroundColor: Colors.transparent, body: Center(child: CircularProgressIndicator()));
     final activeUser = currentUser ?? sessionAsync.value;
     if (activeUser == null) {
-      return Scaffold(
+      // [PatenGate] Banner trial ada di header global MaterialApp,
+      // bukan di cabang login, supaya tidak hilang sesudah login.
+      return const Scaffold(
         backgroundColor: Colors.transparent,
-        body: SafeArea(child: Column(children: [
-          if(PATEN_AKTIF) FutureBuilder<HasilPaten>(
-            future: PatenGuard.cek(),
-            builder: (c, snap){
-              if(!snap.hasData || snap.data!.terkunci) return const SizedBox();
-              final sisa = snap.data!.sisa;
-              if(sisa.isNegative || sisa == Duration.zero) return const SizedBox();
-              return Container(width: double.infinity, color: Colors.orange, padding: const EdgeInsets.all(6), child: Text("TRIAL SISA: ${sisa.inHours} JAM", textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)));
-            }
-          ),
-          const Expanded(child: LoginMainPage()),
-        ])),
+        body: SafeArea(child: LoginMainPage()),
       );
     }
     switch (activeUser.appRole) {
