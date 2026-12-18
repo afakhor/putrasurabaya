@@ -10,7 +10,7 @@ import 'payables/payables_list_page.dart';
 import 'receivables/receivables_dashboard_page.dart';
 import 'receivables/receivables_list_page.dart';
 import 'stock/mutasi_stock_page.dart';
-import 'stock/opname_stock_page.dart';
+import 'stock/opname_lengkap_page.dart';
 import 'product/product_page.dart';
 import 'reports/closing_book_report_page.dart';
 import 'reports/daily_report_page.dart';
@@ -71,7 +71,7 @@ class _ShortcutPageState extends ConsumerState<ShortcutPage> {
         )),
         _header(4, 'SHORTCUT 4', 'STOK OPNAME', Colors.orange, Icons.rule_rounded),
         _isi(4, _cardAB(context, color: Colors.orange,
-          aTitle: 'Opname Fisik vs Program', aDesc: 'Hitung fisik, selisih tercatat sebagai mutasi opname', aIcon: Icons.rule_rounded, onATap: () => _push(context, const OpnameStockPage()),
+          aTitle: 'Opname Fisik vs Program', aDesc: 'Sesi hitung lengkap realtime, selisih tercatat sebagai mutasi opname', aIcon: Icons.rule_rounded, onATap: () => _push(context, const OpnameLengkapPage()),
           bTitle: 'Cek Barang Nipis / Habis', bDesc: 'Master barang + stok + min stock', bIcon: Icons.inventory_2_rounded, onBTap: () => _push(context, const MasterBarangPage()),
           dataWidget: StreamBuilder<List<ProductData>>(stream: db.productDao.watchActiveProducts(), builder: (_, s){ final prods=s.data??[]; final nipis=prods.where((e)=> e.stock>0 && e.stock<=e.minStock).length; final habis=prods.where((e)=> e.stock<=0).length; return Row(children: [Expanded(child: _miniStat('$nipis SKU', 'Nipis', Colors.orange)), const SizedBox(width: 6), Expanded(child: _miniStat('$habis SKU', 'Habis', Colors.red))]); }),
         )),

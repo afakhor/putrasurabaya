@@ -7,6 +7,7 @@ import 'form_satu_pintu_page.dart';
 
 // PERAKITAN / PRODUKSI (keluar dari Persediaan IPOS 5, tile sendiri di Master)
 import 'stock/perakitan_page.dart';
+import 'stock/opname_lengkap_page.dart';
 
 // HUTANG SUPPLIER - PAYABLES IPOS
 import 'payables/payables_list_page.dart';
@@ -92,6 +93,7 @@ class MasterDataPage extends StatelessWidget {
       {'title': 'PIUTANG\nCUSTOMER', 'subtitle': 'INV-XXX + MERAH', 'icon': Icons.credit_score_rounded, 'color': Colors.green.shade700, 'type': 'piutang', 'page': null},
       {'title': 'HUTANG\nSUPPLIER', 'subtitle': 'Dashboard + List', 'icon': Icons.request_quote_rounded, 'color': Colors.red.shade700, 'type': 'hutang', 'page': null},
       {'title': 'Perakitan /\nProduksi', 'subtitle': 'Bahan Baku -> Jadi', 'icon': Icons.precision_manufacturing_rounded, 'color': Colors.purple.shade700, 'type': 'page', 'page': const PerakitanPage()},
+      {'title': 'Stok\nOpname', 'subtitle': 'Sesi Hitung Realtime', 'icon': Icons.rule_rounded, 'color': Colors.orange.shade800, 'type': 'page', 'page': const OpnameLengkapPage()},
       {'title': 'Pembelian', 'subtitle': 'PO & Masuk', 'icon': Icons.shopping_cart_checkout_rounded, 'color': Colors.purple.shade700, 'type': 'pembelian', 'page': null},
       {'title': 'LAPORAN &\nTUTUP BUKU', 'subtitle': 'Harian + Bulanan + Kunci', 'icon': Icons.analytics_rounded, 'color': Colors.black87, 'type': 'laporan', 'page': null},
     ];
