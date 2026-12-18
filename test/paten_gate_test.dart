@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ud_putra_kasir/core/security/paten_guard.dart';
+import 'package:ud_putra_kasir/main.dart';
 
 void main() {
   group('PatenGate header trial', () {

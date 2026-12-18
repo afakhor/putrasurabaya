@@ -30,6 +30,39 @@ const int BATAS_JAM_TRIAL = 48;
 // memanggil cek berkala supaya tidak balapan dengan migrasi penanda.
 final ValueNotifier<HasilPaten?> _statusPaten = ValueNotifier<HasilPaten?>(null);
 
+// [PatenGate] Format countdown header trial: >=24 jam hari+jam,
+// <24 jam jam+menit, <1 jam menit. Menit dibulatkan ke atas supaya
+// sisa di bawah semenit tidak tampil 0 menit sebelum benar-benar habis.
+String formatSisaTrialPaten(Duration sisa) {
+  if (sisa <= Duration.zero) return '0 menit';
+  final totalMenit = (sisa.inSeconds + 59) ~/ 60;
+  if (totalMenit >= 24 * 60) {
+    final hari = totalMenit ~/ (24 * 60);
+    final jam = (totalMenit % (24 * 60)) ~/ 60;
+    return jam == 0 ? '$hari hari' : '$hari hari $jam jam';
+  }
+  if (totalMenit >= 60) {
+    final jam = totalMenit ~/ 60;
+    final menit = totalMenit % 60;
+    return menit == 0 ? '$jam jam' : '$jam jam $menit menit';
+  }
+  return '$totalMenit menit';
+}
+
+enum TampilanPaten { sembunyi, banner, terkunci }
+
+// [PatenGate] Keputusan tampil header global. Saklar mati selalu
+// sembunyi; hasil belum ada (cek awal berjalan) tetap banner TRIAL;
+// hasil terkunci mengganti aplikasi dengan halaman terkunci.
+TampilanPaten keputusanTampilanPaten({
+  required bool aktif,
+  required HasilPaten? hasil,
+}) {
+  if (!aktif) return TampilanPaten.sembunyi;
+  if (hasil?.terkunci == true) return TampilanPaten.terkunci;
+  return TampilanPaten.banner;
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   PatenGuard.atur(aktif: PATEN_AKTIF, batasJam: BATAS_JAM_TRIAL);
