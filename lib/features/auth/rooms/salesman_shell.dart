@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/features/auth/auth_provider.dart';
 import 'package:ud_putra_kasir/features/auth/login_main_page.dart';
+import 'package:ud_putra_kasir/features/auth/rooms/salesman_dashboard.dart';
 import 'package:ud_putra_kasir/features/auth/salesman_policy.dart';
 
 /// [RUANG-SALESMAN] Navbar hanya Dashboard, Master, Shortcut.
@@ -199,64 +200,53 @@ class _DashboardSalesman extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _PageList(
-      title: 'Dashboard',
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _ChipStatus(
-              Icons.people_alt_rounded,
-              'Customer Saya',
-              'Tugas ${user.name}',
+    // [DASHBOARD-SALESMAN] Tile besar Omset/Stock/Customer di atas;
+    // tile Hak & Kewajiban dan chip Customer Saya dibuang dari Dashboard
+    // (Master tetap). Pengajuan/Sinkron/Katalog/Faktur/Piutang tetap.
+    return SalesmanDashboard(
+      user: user,
+      onTambahCustomer: () => onOpen(_CustomerSalesmanPage(user: user)),
+      bawah: Column(
+        children: [
+          const Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _ChipStatus(
+                Icons.fact_check_rounded,
+                'Pengajuan',
+                'Menunggu Owner',
+              ),
+              _ChipStatus(
+                Icons.sync_rounded,
+                'Sinkron',
+                'Belum tersambung',
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _TileGrid([
+            _TileData(
+              Icons.inventory_2_rounded,
+              'Katalog',
+              'Harga jual · stok tampil',
+              () => onOpen(const _KatalogPage()),
             ),
-            const _ChipStatus(
-              Icons.fact_check_rounded,
-              'Pengajuan',
-              'Menunggu Owner',
+            _TileData(
+              Icons.receipt_long_rounded,
+              'Faktur',
+              'Draft · final · riwayat saya',
+              () => onOpen(const _FakturPage()),
             ),
-            const _ChipStatus(
-              Icons.sync_rounded,
-              'Sinkron',
-              'Belum tersambung',
+            _TileData(
+              Icons.account_balance_wallet_rounded,
+              'Piutang',
+              'Jatuh tempo tugas saya',
+              () => onOpen(const _PiutangPage()),
             ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _TileGrid([
-          _TileData(
-            Icons.people_alt_rounded,
-            'Customer',
-            'Customer tugas saya',
-            () => onOpen(_CustomerSalesmanPage(user: user)),
-          ),
-          _TileData(
-            Icons.inventory_2_rounded,
-            'Katalog',
-            'Harga jual · stok tampil',
-            () => onOpen(const _KatalogPage()),
-          ),
-          _TileData(
-            Icons.receipt_long_rounded,
-            'Faktur',
-            'Draft · final · riwayat saya',
-            () => onOpen(const _FakturPage()),
-          ),
-          _TileData(
-            Icons.account_balance_wallet_rounded,
-            'Piutang',
-            'Jatuh tempo tugas saya',
-            () => onOpen(const _PiutangPage()),
-          ),
-          _TileData(
-            Icons.rule_rounded,
-            'Hak & Kewajiban',
-            'Batas Salesman',
-            () => onOpen(const _HakKewajibanPage()),
-          ),
-        ]),
-      ],
+          ]),
+        ],
+      ),
     );
   }
 }

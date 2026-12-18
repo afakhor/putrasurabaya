@@ -144,6 +144,13 @@ class UserDao extends DatabaseAccessor<LocalDatabase> with _$UserDaoMixin {
     }
     await (update(users)..where((u) => u.id.equals(userId))).write(UsersCompanion(canOverridePrice: Value(canOverridePrice), canGiveDiscount: Value(canGiveDiscount), canCreateCustomer: Value(canCreateCustomer), canCollectPayment: Value(canCollectPayment), canProcessReturn: Value(canProcessReturn), canVoidTransaction: Value(canVoidTransaction), canManageStock: Value(canManageStock), maxDiscountPercent: Value(maxDiscountPercent), updatedAt: Value(DateTime.now()), isSynced: const Value(false)));
   }
+  // [DASHBOARD-SALESMAN] Owner menentukan target omset sebulan.
+  Future<void> updateTargetOmsetBulan(String userId, double target) async =>
+      await (update(users)..where((u) => u.id.equals(userId))).write(
+          UsersCompanion(
+              targetOmsetBulan: Value(target < 0 ? 0 : target),
+              updatedAt: Value(DateTime.now()),
+              isSynced: const Value(false)));
   Future<void> updateUserPin(String userId, String newPin) async => await (update(users)..where((u) => u.id.equals(userId))).write(UsersCompanion(pinCode: Value(newPin), updatedAt: Value(DateTime.now()), isSynced: const Value(false)));
   Future<void> updateUserPassword(String userId, String newPasswordHash) async => await (update(users)..where((u) => u.id.equals(userId))).write(UsersCompanion(passwordHash: Value(newPasswordHash), updatedAt: Value(DateTime.now()), isSynced: const Value(false)));
   Future<void> setUserStatus(String userId, String status) async => await (update(users)..where((u) => u.id.equals(userId))).write(UsersCompanion(status: Value(status), updatedAt: Value(DateTime.now()), isSynced: const Value(false)));

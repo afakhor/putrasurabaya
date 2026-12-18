@@ -22,6 +22,7 @@ UserData user(String role) {
     canEditHpp: true,
     canViewProfit: true,
     canViewDashboardBos: true,
+    targetOmsetBulan: 0,
     isSynced: false,
     createdAt: now,
     updatedAt: now,

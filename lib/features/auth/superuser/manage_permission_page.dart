@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/local_database.dart';
 import '../../../core/utils/config.dart';
+import '../../../core/utils/format_rupiah.dart';
 
 class ManagePermissionPage extends ConsumerStatefulWidget {
   final UserData user;
@@ -16,6 +17,7 @@ class _ManagePermissionPageState extends ConsumerState<ManagePermissionPage> {
   late bool canCustomer;
   late bool canCollect;
   late bool canReturn;
+  late final TextEditingController _targetCtrl;
 
   @override
   void initState() {
@@ -23,6 +25,14 @@ class _ManagePermissionPageState extends ConsumerState<ManagePermissionPage> {
     canCustomer = widget.user.canCreateCustomer;
     canCollect = widget.user.canCollectPayment;
     canReturn = widget.user.canProcessReturn;
+    _targetCtrl = TextEditingController(
+        text: teksRupiahInput(widget.user.targetOmsetBulan));
+  }
+
+  @override
+  void dispose() {
+    _targetCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -56,6 +66,18 @@ class _ManagePermissionPageState extends ConsumerState<ManagePermissionPage> {
                   'Boleh Ajukan Retur',
                   canReturn,
                   (v) => setState(() => canReturn = v),
+                ),
+                const Divider(),
+                // [DASHBOARD-SALESMAN] Target omset sebulan dari Owner.
+                TextField(
+                  controller: _targetCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [RupiahInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Target Omset Sebulan (Rp)',
+                    prefixText: 'Rp ',
+                  ),
                 ),
                 const Divider(),
                 const ListTile(
@@ -92,6 +114,8 @@ class _ManagePermissionPageState extends ConsumerState<ManagePermissionPage> {
               ),
               onPressed: () async {
                 final db = ref.read(localDatabaseProvider);
+                await db.userDao.updateTargetOmsetBulan(
+                    widget.user.id, parseRupiah(_targetCtrl.text));
                 await db.userDao.updateUserPermissions(
                   userId: widget.user.id,
                   canOverridePrice: false,

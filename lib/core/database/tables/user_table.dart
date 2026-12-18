@@ -25,6 +25,8 @@ class Users extends Table {
   BoolColumn get canEditHpp => boolean().withDefault(const Constant(false))();
   BoolColumn get canViewProfit => boolean().withDefault(const Constant(false))();
   BoolColumn get canViewDashboardBos => boolean().withDefault(const Constant(false))();
+  // [DASHBOARD-SALESMAN] Target omset sebulan, ditentukan Owner.
+  RealColumn get targetOmsetBulan => real().withDefault(const Constant(0))();
   BoolColumn get isSynced => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();

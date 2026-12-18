@@ -51,7 +51,7 @@ class LocalDatabase extends _$LocalDatabase {
   late final ExpenseDao expenseDao = ExpenseDao(this);
   AuditLogDao get fraudAlertDao => auditLogDao;
   
-  @override int get schemaVersion => 29; // [CERMIN-LABA] 29: snapshot kas/void closing
+  @override int get schemaVersion => 30; // [DASHBOARD-SALESMAN] 30: target omset Salesman
   
   @override MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
@@ -71,6 +71,10 @@ class LocalDatabase extends _$LocalDatabase {
       // [CERMIN-LABA] kolom snapshot kas/void saja; data lama aman.
       // Dari <27 tabel closing baru dibuat createTable di atas dengan
       // skema terbaru, jadi addColumn hanya untuk DB 27/28.
+      // [DASHBOARD-SALESMAN] target omset per Salesman; data lama aman.
+      if(from < 30){
+        await m.addColumn(users, users.targetOmsetBulan);
+      }
       if(from >= 27 && from < 29){
         await m.addColumn(closingBooks, closingBooks.kasMasuk);
         await m.addColumn(closingBooks, closingBooks.kasKeluar);
