@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'auth_provider.dart';
 import 'role_router.dart';
 
+/// Login hanya Owner dan Salesman. Tidak ada Admin.
 class LoginMainPage extends ConsumerStatefulWidget {
   const LoginMainPage({super.key});
 
@@ -14,16 +15,15 @@ class LoginMainPage extends ConsumerStatefulWidget {
 
 class _LoginMainPageState extends ConsumerState<LoginMainPage>
     with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+  late final TabController _tabController;
 
-  // Controller Owner
   final _userCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
-  bool _obscure = true;
+  bool _obscureOwner = true;
 
-  // Controller Kasir/Salesman
-  final _pinCtrl = TextEditingController();
-  final _apiKeyCtrl = TextEditingController();
+  final _salesNameCtrl = TextEditingController();
+  final _passkeyCtrl = TextEditingController();
+  bool _obscurePasskey = true;
   bool _isScanMode = false;
 
   @override
@@ -37,36 +37,36 @@ class _LoginMainPageState extends ConsumerState<LoginMainPage>
     _tabController.dispose();
     _userCtrl.dispose();
     _passCtrl.dispose();
-    _pinCtrl.dispose();
-    _apiKeyCtrl.dispose();
+    _salesNameCtrl.dispose();
+    _passkeyCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Dengerin hasil login -> auto pindah halaman sesuai role
     ref.listen<AsyncValue>(authNotifierProvider, (prev, next) {
       next.when(
         data: (user) {
           if (user != null) {
-            final home = getHomeByRole(user as dynamic);
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(builder: (_) => home),
+              MaterialPageRoute(builder: (_) => getHomeByRole(user)),
             );
           }
         },
         error: (err, st) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(err.toString()), backgroundColor: Colors.red),
+            SnackBar(
+              content: Text(err.toString()),
+              backgroundColor: Colors.red,
+            ),
           );
         },
         loading: () {},
       );
     });
 
-    final authState = ref.watch(authNotifierProvider);
-    final isLoading = authState is AsyncLoading;
+    final isLoading = ref.watch(authNotifierProvider) is AsyncLoading;
 
     return Scaffold(
       body: SafeArea(
@@ -75,28 +75,27 @@ class _LoginMainPageState extends ConsumerState<LoginMainPage>
             const SizedBox(height: 30),
             const Icon(Icons.store_rounded, size: 60, color: Colors.blue),
             const SizedBox(height: 10),
-            const Text('PUTRA SURABAYA', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const Text('Login iPOS 5 Style', style: TextStyle(color: Colors.grey)),
+            const Text(
+              'PUTRA SURABAYA',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 20),
-
-            // TAB SELECTOR
             TabBar(
               controller: _tabController,
               tabs: const [
-                Tab(text: 'Owner / Admin', icon: Icon(Icons.admin_panel_settings)),
-                Tab(text: 'Kasir / Sales', icon: Icon(Icons.person_pin)),
+                Tab(
+                  text: 'Owner',
+                  icon: Icon(Icons.admin_panel_settings_rounded),
+                ),
+                Tab(text: 'Salesman', icon: Icon(Icons.person_rounded)),
               ],
             ),
-
             Expanded(
               child: TabBarView(
                 controller: _tabController,
                 children: [
-                  // ================= TAB 1: OWNER / ADMIN =================
                   _buildOwnerTab(isLoading),
-
-                  // ================= TAB 2: KASIR / SALESMAN =================
-                  _buildKasirSalesTab(isLoading),
+                  _buildSalesmanTab(isLoading),
                 ],
               ),
             ),
@@ -113,19 +112,28 @@ class _LoginMainPageState extends ConsumerState<LoginMainPage>
         children: [
           TextField(
             controller: _userCtrl,
-            decoration: const InputDecoration(labelText: 'Username', prefixIcon: Icon(Icons.person), border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+              labelText: 'Username Owner',
+              prefixIcon: Icon(Icons.person_rounded),
+              border: OutlineInputBorder(),
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _passCtrl,
-            obscureText: _obscure,
+            obscureText: _obscureOwner,
             decoration: InputDecoration(
-              labelText: 'Password',
-              prefixIcon: const Icon(Icons.lock),
+              labelText: 'Password Owner',
+              prefixIcon: const Icon(Icons.lock_rounded),
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
-                icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _obscure = !_obscure),
+                icon: Icon(
+                  _obscureOwner
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
+                ),
+                onPressed: () =>
+                    setState(() => _obscureOwner = !_obscureOwner),
               ),
             ),
           ),
@@ -134,10 +142,19 @@ class _LoginMainPageState extends ConsumerState<LoginMainPage>
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
-              onPressed: isLoading ? null : () {
-                ref.read(authNotifierProvider.notifier).loginByPassword(_userCtrl.text.trim(), _passCtrl.text.trim());
-              },
-              child: isLoading ? const CircularProgressIndicator() : const Text('MASUK SEBAGAI OWNER/ADMIN'),
+              onPressed: isLoading
+                  ? null
+                  : () {
+                      ref
+                          .read(authNotifierProvider.notifier)
+                          .loginByPassword(
+                            _userCtrl.text.trim(),
+                            _passCtrl.text.trim(),
+                          );
+                    },
+              child: isLoading
+                  ? const CircularProgressIndicator()
+                  : const Text('MASUK SEBAGAI OWNER'),
             ),
           ),
         ],
@@ -145,68 +162,94 @@ class _LoginMainPageState extends ConsumerState<LoginMainPage>
     );
   }
 
-  Widget _buildKasirSalesTab(bool isLoading) {
+  Widget _buildSalesmanTab(bool isLoading) {
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
-          // Switch Scan vs Input
           SegmentedButton<bool>(
             segments: const [
-              ButtonSegment(value: false, label: Text('PIN / Paste'), icon: Icon(Icons.keyboard)),
-              ButtonSegment(value: true, label: Text('Scan QR'), icon: Icon(Icons.qr_code_scanner)),
+              ButtonSegment(
+                value: false,
+                label: Text('Nama + Passkey'),
+                icon: Icon(Icons.keyboard_rounded),
+              ),
+              ButtonSegment(
+                value: true,
+                label: Text('Scan QR'),
+                icon: Icon(Icons.qr_code_scanner_rounded),
+              ),
             ],
             selected: {_isScanMode},
-            onSelectionChanged: (v) => setState(() => _isScanMode = v.first),
+            onSelectionChanged: (v) =>
+                setState(() => _isScanMode = v.first),
           ),
           const SizedBox(height: 20),
-
           if (!_isScanMode) ...[
-            // INPUT PIN KASIR
             TextField(
-              controller: _pinCtrl,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              decoration: const InputDecoration(labelText: 'PIN Kasir (6 Digit)', prefixIcon: Icon(Icons.pin), border: OutlineInputBorder()),
-            ),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: isLoading || _pinCtrl.text.length != 6 ? null : () {
-                  ref.read(authNotifierProvider.notifier).loginByPin(_pinCtrl.text.trim());
-                },
-                child: const Text('MASUK PAKAI PIN'),
+              controller: _salesNameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nama Salesman',
+                prefixIcon: Icon(Icons.person_rounded),
+                border: OutlineInputBorder(),
               ),
             ),
-            const Divider(height: 30),
-            // INPUT API KEY SALESMAN
+            const SizedBox(height: 12),
             TextField(
-              controller: _apiKeyCtrl,
+              controller: _passkeyCtrl,
+              obscureText: _obscurePasskey,
               decoration: InputDecoration(
-                labelText: 'API Key Salesman (KEY-...)',
-                prefixIcon: const Icon(Icons.vpn_key),
+                labelText: 'Passkey Salesman',
+                prefixIcon: const Icon(Icons.vpn_key_rounded),
                 border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.paste),
-                  onPressed: () async {
-                    final data = await Clipboard.getData('text/plain');
-                    if (data?.text != null) _apiKeyCtrl.text = data!.text!;
-                  },
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.paste_rounded),
+                      onPressed: () async {
+                        final data =
+                            await Clipboard.getData('text/plain');
+                        if (data?.text != null) {
+                          _passkeyCtrl.text = data!.text!.trim();
+                        }
+                      },
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _obscurePasskey
+                            ? Icons.visibility_off_rounded
+                            : Icons.visibility_rounded,
+                      ),
+                      onPressed: () => setState(
+                        () => _obscurePasskey = !_obscurePasskey,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton(
-                onPressed: isLoading ? null : () {
-                  ref.read(authNotifierProvider.notifier).loginByApiKey(_apiKeyCtrl.text.trim());
-                },
-                child: const Text('MASUK PAKAI API KEY'),
+              height: 48,
+              child: ElevatedButton(
+                onPressed: isLoading
+                    ? null
+                    : () {
+                        ref
+                            .read(authNotifierProvider.notifier)
+                            .loginSalesman(
+                              _salesNameCtrl.text.trim(),
+                              _passkeyCtrl.text.trim(),
+                            );
+                      },
+                child: isLoading
+                    ? const CircularProgressIndicator()
+                    : const Text('MASUK SEBAGAI SALESMAN'),
               ),
             ),
           ] else ...[
-            // MODE SCAN QR
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
@@ -216,16 +259,18 @@ class _LoginMainPageState extends ConsumerState<LoginMainPage>
                     if (code != null && code.isNotEmpty) {
                       HapticFeedback.mediumImpact();
                       setState(() => _isScanMode = false);
-                      _apiKeyCtrl.text = code;
-                      ref.read(authNotifierProvider.notifier).loginByApiKey(code);
+                      _passkeyCtrl.text = code.trim();
+                      ref
+                          .read(authNotifierProvider.notifier)
+                          .loginByApiKey(code.trim());
                     }
                   },
                 ),
               ),
             ),
             const SizedBox(height: 10),
-            const Text('Arahkan kamera ke QR API Key dari HP Owner'),
-          ]
+            const Text('Arahkan kamera ke QR Passkey Salesman dari Owner'),
+          ],
         ],
       ),
     );

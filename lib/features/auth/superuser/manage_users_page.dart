@@ -36,7 +36,7 @@ class ManageUsersPage extends ConsumerWidget {
                       title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Poppins', fontSize: 13)),
                       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('${u.role.toUpperCase()} | ${u.status} | ${u.username?? "-"}', style: const TextStyle(fontSize: 11)),
-                        Text('Key: ${u.apiKey?? "-"}', style: const TextStyle(fontSize: 9, fontFamily: 'monospace'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text('Passkey: ${u.apiKey?? "-"}', style: const TextStyle(fontSize: 9, fontFamily: 'monospace'), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ]),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         // PANGGILAN LENGKAP 1: DetailSalesmanPage
@@ -126,7 +126,7 @@ class ManageUsersPage extends ConsumerWidget {
     bool canCollect = u.canCollectPayment;
     bool canReturn = u.canProcessReturn;
     String status = u.status;
-    String role = u.role;
+    String role = (u.role == 'owner' || u.role == 'superuser') ? 'owner' : 'salesman';
 
     showDialog(context: context, builder: (ctx) {
       return StatefulBuilder(builder: (ctx, setSt) {
@@ -143,26 +143,22 @@ class ManageUsersPage extends ConsumerWidget {
                 TextField(controller: passC, decoration: const InputDecoration(labelText: 'Password Baru')),
                 TextField(controller: pinC, decoration: const InputDecoration(labelText: 'PIN 6 digit')),
                 TextField(controller: areaC, decoration: const InputDecoration(labelText: 'Area / Alamat')),
-                DropdownButton<String>(value: role, isExpanded: true, items: const [DropdownMenuItem(value: 'salesman', child: Text('Salesman')), DropdownMenuItem(value: 'kasir', child: Text('Kasir/Admin')), DropdownMenuItem(value: 'owner', child: Text('Owner'))], onChanged: (v) => setSt(() => role = v!)),
+                DropdownButton<String>(value: role, isExpanded: true, items: const [DropdownMenuItem(value: 'salesman', child: Text('Salesman')), DropdownMenuItem(value: 'owner', child: Text('Owner'))], onChanged: (v) => setSt(() => role = v!)),
                 DropdownButton<String>(value: status, isExpanded: true, items: const [DropdownMenuItem(value: 'aktif', child: Text('Aktif')), DropdownMenuItem(value: 'non_aktif', child: Text('Non Aktif')), DropdownMenuItem(value: 'suspended', child: Text('Suspended'))], onChanged: (v) => setSt(() => status = v!)),
                 const Divider(),
                 const Text('2. CHECKLIST HALAMAN SALESMAN', style: TextStyle(fontWeight: FontWeight.bold)),
-                CheckboxListTile(value: canCreateCust, dense: true, title: const Text('Boleh Buat Customer', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canCreateCust = v!)),
+                CheckboxListTile(value: canCreateCust, dense: true, title: const Text('Boleh Ajukan Customer', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canCreateCust = v!)),
                 CheckboxListTile(value: canCollect, dense: true, title: const Text('Boleh Tagih Piutang', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canCollect = v!)),
-                CheckboxListTile(value: canReturn, dense: true, title: const Text('Boleh Proses Retur', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canReturn = v!)),
+                CheckboxListTile(value: canReturn, dense: true, title: const Text('Boleh Ajukan Retur', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canReturn = v!)),
                 const Divider(),
-                const Text('3. KELOLA PENTING LAINNYA', style: TextStyle(fontWeight: FontWeight.bold)),
-                CheckboxListTile(value: canStock, dense: true, title: const Text('Kelola Stok & Master', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canStock = v!)),
-                CheckboxListTile(value: canVoid, dense: true, title: const Text('Boleh Void Transaksi', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canVoid = v!)),
-                CheckboxListTile(value: canOverride, dense: true, title: const Text('Boleh Override Harga', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canOverride = v!)),
-                CheckboxListTile(value: canDiscount, dense: true, title: const Text('Boleh Kasih Diskon', style: TextStyle(fontSize: 13)), onChanged: (v) => setSt(() => canDiscount = v!)),
-                TextField(controller: maxDiscC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Max Diskon %')),
+                const Text('3. OTORITAS OWNER', style: TextStyle(fontWeight: FontWeight.bold)),
+                const ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.lock_rounded), title: Text('Diskon, void, ubah harga, stok: Ajukan / Owner', style: TextStyle(fontSize: 13))),
                 const Divider(),
-                const Text('4. GENERATOR API KEY (LAMA)', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
-                Text('Key saat ini: ${u.apiKey?? "-"}', style: const TextStyle(fontSize: 11)),
+                const Text('4. PASSKEY SALESMAN', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+                Text('Passkey saat ini: ${u.apiKey?? "-"}', style: const TextStyle(fontSize: 11)),
                 const SizedBox(height: 8),
                 Row(children: [
-                  Expanded(child: ElevatedButton.icon(onPressed: () async { final dao = ref.read(userDaoProvider); final newKey = await dao.regenerateApiKey(u.id); setSt(() {}); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('New Key: $newKey'))); }, icon: const Icon(Icons.refresh), label: const Text('Regenerate Key'))),
+                  Expanded(child: ElevatedButton.icon(onPressed: () async { final dao = ref.read(userDaoProvider); final newKey = await dao.regenerateApiKey(u.id); setSt(() {}); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Passkey baru: $newKey'))); }, icon: const Icon(Icons.refresh), label: const Text('Regenerate Key'))),
                   const SizedBox(width: 8),
                   Expanded(child: OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DetailSalesmanPage(user: u))), icon: const Icon(Icons.qr_code), label: const Text('Lihat QR'))),
                 ]),

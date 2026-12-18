@@ -9,8 +9,6 @@ part 'user_dao.g.dart';
 class UserRole {
   static const String owner = 'owner';
   static const String superuser = 'superuser';
-  static const String admin = 'admin';
-  static const String kasir = 'kasir';
   static const String salesman = 'salesman';
 }
 
@@ -24,14 +22,30 @@ class UserStatus {
 class UserDao extends DatabaseAccessor<LocalDatabase> with _$UserDaoMixin {
   UserDao(LocalDatabase db) : super(db);
 
-  Future<UserData?> validatePin(String pinCode) async {
-    return (select(users)..where((u) => u.pinCode.equals(pinCode) & u.status.equals(UserStatus.aktif))).getSingleOrNull();
+  Future<UserData?> validateSalesman(String name, String passkey) async {
+    final rows = await (select(users)
+          ..where((u) =>
+              u.role.equals(UserRole.salesman) &
+              u.apiKey.equals(passkey) &
+              u.status.equals(UserStatus.aktif)))
+        .get();
+    for (final user in rows) {
+      if (user.name.trim().toLowerCase() == name.trim().toLowerCase()) {
+        return user;
+      }
+    }
+    return null;
   }
   Future<UserData?> validateUserPassword(String username, String passwordHash) async {
     return (select(users)..where((u) => u.username.equals(username) & u.passwordHash.equals(passwordHash) & u.status.equals(UserStatus.aktif))).getSingleOrNull();
   }
   Future<UserData?> validateApiKey(String apiKey) async {
-    return (select(users)..where((u) => u.apiKey.equals(apiKey) & u.status.equals(UserStatus.aktif))).getSingleOrNull();
+    return (select(users)
+          ..where((u) =>
+              u.role.equals(UserRole.salesman) &
+              u.apiKey.equals(apiKey) &
+              u.status.equals(UserStatus.aktif)))
+        .getSingleOrNull();
   }
   Future<UserData?> getUserById(String userId) => (select(users)..where((u) => u.id.equals(userId))).getSingleOrNull();
   Future<UserData?> getUserByRole(String role) => (select(users)..where((u) => u.role.equals(role) & u.status.equals(UserStatus.aktif))..limit(1)).getSingleOrNull();
@@ -61,14 +75,26 @@ class UserDao extends DatabaseAccessor<LocalDatabase> with _$UserDaoMixin {
     final apiKey = generateApiKey();
     await into(users).insert(UsersCompanion.insert(
       id: newId, name: name, role: UserRole.salesman, pinCode: Value(pin), apiKey: Value(apiKey), phone: Value(phone), salesArea: Value(salesArea),
-      canOverridePrice: const Value(false), canGiveDiscount: const Value(false), maxDiscountPercent: const Value(10), canVoidTransaction: const Value(false),
-      canManageStock: const Value(false), canCreateCustomer: const Value(true), canCollectPayment: const Value(true), canProcessReturn: const Value(false),
+      canOverridePrice: const Value(false), canGiveDiscount: const Value(false), maxDiscountPercent: const Value(0), canVoidTransaction: const Value(false),
+      canManageStock: const Value(false), canCreateCustomer: const Value(true), canCollectPayment: const Value(true), canProcessReturn: const Value(true),
       status: const Value(UserStatus.aktif), createdAt: Value(now), isSynced: const Value(false),
     ));
     return (await getUserById(newId))!;
   }
 
-  Future<String> createUser({required String name, required String role, String? username, String? passwordHash, String? pinCode, String? phone, String? salesArea, String? address, bool canOverridePrice=false, bool canGiveDiscount=false, bool canCreateCustomer=true, bool canCollectPayment=true, bool canProcessReturn=false, bool canVoidTransaction=false, bool canManageStock=false, double maxDiscountPercent=0.0, String? apiKey}) async {
+  Future<String> createUser({required String name, required String role, String? username, String? passwordHash, String? pinCode, String? phone, String? salesArea, String? address, bool canOverridePrice=false, bool canGiveDiscount=false, bool canCreateCustomer=true, bool canCollectPayment=true, bool canProcessReturn=true, bool canVoidTransaction=false, bool canManageStock=false, double maxDiscountPercent=0.0, String? apiKey}) async {
+    if (role != UserRole.owner &&
+        role != UserRole.superuser &&
+        role != UserRole.salesman) {
+      throw ArgumentError('Role hanya Owner atau Salesman');
+    }
+    if (role == UserRole.salesman) {
+      canOverridePrice = false;
+      canGiveDiscount = false;
+      canVoidTransaction = false;
+      canManageStock = false;
+      maxDiscountPercent = 0;
+    }
     final now = DateTime.now();
     final newId = 'USR-${now.microsecondsSinceEpoch}';
     String? finalApiKey = apiKey?? (role == UserRole.salesman? generateApiKey() : null);
@@ -84,6 +110,18 @@ class UserDao extends DatabaseAccessor<LocalDatabase> with _$UserDaoMixin {
   }
 
   Future<void> updateUserFull(String userId, String name, String username, String password, String pin, String role, String status, bool canOverride, bool canDiscount, bool canVoid, bool canStock, bool canCreateCust, bool canCollect, bool canReturn, double maxDisc) async {
+    if (role != UserRole.owner &&
+        role != UserRole.superuser &&
+        role != UserRole.salesman) {
+      throw ArgumentError('Role hanya Owner atau Salesman');
+    }
+    if (role == UserRole.salesman) {
+      canOverride = false;
+      canDiscount = false;
+      canVoid = false;
+      canStock = false;
+      maxDisc = 0;
+    }
     await (update(users)..where((u) => u.id.equals(userId))).write(UsersCompanion(
       name: Value(name), username: Value(username), passwordHash: Value(password), pinCode: Value(pin), role: Value(role), status: Value(status),
       canOverridePrice: Value(canOverride), canGiveDiscount: Value(canDiscount), canVoidTransaction: Value(canVoid), canManageStock: Value(canStock),
@@ -96,6 +134,14 @@ class UserDao extends DatabaseAccessor<LocalDatabase> with _$UserDaoMixin {
     await (update(users)..where((u) => u.id.equals(userId))).write(UsersCompanion(name: Value(name), username: Value(username), phone: Value(phone), address: Value(address), salesArea: Value(salesArea), updatedAt: Value(DateTime.now()), isSynced: const Value(false)));
   }
   Future<void> updateUserPermissions({required String userId, required bool canOverridePrice, required bool canGiveDiscount, required bool canCreateCustomer, required bool canCollectPayment, required bool canProcessReturn, required bool canVoidTransaction, required bool canManageStock, required double maxDiscountPercent}) async {
+    final existing = await getUserById(userId);
+    if (existing?.role == UserRole.salesman) {
+      canOverridePrice = false;
+      canGiveDiscount = false;
+      canVoidTransaction = false;
+      canManageStock = false;
+      maxDiscountPercent = 0;
+    }
     await (update(users)..where((u) => u.id.equals(userId))).write(UsersCompanion(canOverridePrice: Value(canOverridePrice), canGiveDiscount: Value(canGiveDiscount), canCreateCustomer: Value(canCreateCustomer), canCollectPayment: Value(canCollectPayment), canProcessReturn: Value(canProcessReturn), canVoidTransaction: Value(canVoidTransaction), canManageStock: Value(canManageStock), maxDiscountPercent: Value(maxDiscountPercent), updatedAt: Value(DateTime.now()), isSynced: const Value(false)));
   }
   Future<void> updateUserPin(String userId, String newPin) async => await (update(users)..where((u) => u.id.equals(userId))).write(UsersCompanion(pinCode: Value(newPin), updatedAt: Value(DateTime.now()), isSynced: const Value(false)));
@@ -106,7 +152,6 @@ class UserDao extends DatabaseAccessor<LocalDatabase> with _$UserDaoMixin {
   Stream<List<UserData>> watchAllActiveUsers() => (select(users)..where((u) => u.status.equals(UserStatus.aktif))..orderBy([(u) => OrderingTerm(expression: u.name)])).watch();
   Stream<List<UserData>> watchAllUsers() => (select(users)..orderBy([(u) => OrderingTerm(expression: u.name)])).watch();
   Stream<List<UserData>> watchAllSalesmen() => (select(users)..where((u) => u.role.equals(UserRole.salesman))..orderBy([(u) => OrderingTerm(expression: u.name)])).watch();
-  Stream<List<UserData>> watchAllCashiers() => (select(users)..where((u) => u.role.equals(UserRole.kasir))..orderBy([(u) => OrderingTerm(expression: u.name)])).watch();
 }
 
 final userDaoProvider = Provider<UserDao>((ref) {

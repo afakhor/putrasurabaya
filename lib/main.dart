@@ -14,7 +14,6 @@ import 'core/utils/config.dart';
 import 'features/auth/login_main_page.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/rooms/superuser_shell.dart';
-import 'features/auth/rooms/admin_shell.dart';
 import 'features/auth/rooms/salesman_shell.dart';
 
 // [PatenGate] Saklar pengaman trial offline. Tetap false sampai Wingchun
@@ -450,7 +449,7 @@ class AppEntry extends ConsumerWidget {
     }
     switch (activeUser.appRole) {
       case AppRole.superuser: return const SuperuserShell();
-      case AppRole.admin: case AppRole.kasir: return const AdminShell();
+      case AppRole.invalid: return const Scaffold(backgroundColor: Colors.transparent, body: SafeArea(child: LoginMainPage()));
       case AppRole.salesman: return SalesmanShell(user: activeUser);
     }
   }

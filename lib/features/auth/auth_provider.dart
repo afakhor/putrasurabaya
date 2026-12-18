@@ -1,21 +1,22 @@
-// lib/features/auth/auth_provider.dart - FINAL FIX PERSISTEN LOGIN
+// lib/features/auth/auth_provider.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
-import 'package:ud_putra_kasir/core/database/tables/user_table.dart';
 import 'auth_repository.dart';
+import 'salesman_policy.dart';
 
-enum AppRole { superuser, admin, salesman, kasir }
+/// Hanya Owner dan Salesman. Role lama Admin/Kasir tidak mempunyai ruang.
+enum AppRole { superuser, salesman, invalid }
 
 extension UserRoleExt on UserData {
   AppRole get appRole {
-    final r = role.toLowerCase();
-    if (r == 'superuser' || r == 'owner') return AppRole.superuser;
-    if (r == 'admin') return AppRole.admin;
-    if (r == 'salesman') return AppRole.salesman;
-    return AppRole.kasir;
+    if (SalesmanPolicy.isOwnerRole(role)) return AppRole.superuser;
+    if (SalesmanPolicy.isSalesmanRole(role)) return AppRole.salesman;
+    return AppRole.invalid;
   }
+
   bool get isSuperuser => appRole == AppRole.superuser;
+  bool get isSalesman => appRole == AppRole.salesman;
 }
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -28,37 +29,28 @@ final currentUserProvider = StateProvider<UserData?>((ref) => null);
 final hasPermissionProvider = Provider.family<bool, String>((ref, permission) {
   final user = ref.watch(currentUserProvider);
   if (user == null) return false;
-  if (user.isSuperuser) return true;
-  switch (permission) {
-    case 'canOverridePrice': return user.canOverridePrice;
-    case 'canGiveDiscount': return user.canGiveDiscount;
-    case 'canVoidTransaction': return user.canVoidTransaction;
-    case 'canManageStock': return user.canManageStock;
-    case 'canCreateCustomer': return user.canCreateCustomer;
-    case 'canCollectPayment': return user.canCollectPayment;
-    case 'canProcessReturn': return user.canProcessReturn;
-    default: return false;
-  }
+  return SalesmanPolicy.can(user, permission);
 });
 
-// PROVIDER BARU UNTUK CEK SESSION SAAT STARTUP
 final authSessionProvider = FutureProvider<UserData?>((ref) async {
   final prefs = await SharedPreferences.getInstance();
   final savedId = prefs.getString('current_user_id');
   if (savedId == null) return null;
-  
+
   final dao = ref.read(localDatabaseProvider).userDao;
   final user = await dao.getUserById(savedId);
-  if (user != null && user.status == 'aktif') {
+  if (user != null &&
+      user.status == 'aktif' &&
+      SalesmanPolicy.isSupportedRole(user.role)) {
     ref.read(currentUserProvider.notifier).state = user;
     return user;
-  } else {
-    await prefs.remove('current_user_id');
-    return null;
   }
+  await prefs.remove('current_user_id');
+  return null;
 });
 
-final authNotifierProvider = StateNotifierProvider<AuthNotifier, AsyncValue<UserData?>>((ref) {
+final authNotifierProvider =
+    StateNotifierProvider<AuthNotifier, AsyncValue<UserData?>>((ref) {
   return AuthNotifier(ref);
 });
 
@@ -71,29 +63,33 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserData?>> {
     await prefs.setString('current_user_id', userId);
   }
 
+  Future<void> _finishLogin(UserData? user, String error) async {
+    if (user == null) throw Exception(error);
+    await _saveSession(user.id);
+    ref.read(currentUserProvider.notifier).state = user;
+    state = AsyncValue.data(user);
+  }
+
   Future<void> loginByPassword(String username, String password) async {
     state = const AsyncValue.loading();
     try {
-      final repo = ref.read(authRepositoryProvider);
-      final user = await repo.loginByPassword(username, password);
-      if (user == null) throw Exception('Username / Password salah');
-      await _saveSession(user.id);
-      ref.read(currentUserProvider.notifier).state = user;
-      state = AsyncValue.data(user);
+      final user =
+          await ref.read(authRepositoryProvider).loginByPassword(
+                username,
+                password,
+              );
+      await _finishLogin(user, 'Username / Password Owner salah');
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<void> loginByPin(String pin) async {
+  Future<void> loginSalesman(String name, String passkey) async {
     state = const AsyncValue.loading();
     try {
-      final repo = ref.read(authRepositoryProvider);
-      final user = await repo.loginByPin(pin);
-      if (user == null) throw Exception('PIN salah / User tidak aktif');
-      await _saveSession(user.id);
-      ref.read(currentUserProvider.notifier).state = user;
-      state = AsyncValue.data(user);
+      final user =
+          await ref.read(authRepositoryProvider).loginSalesman(name, passkey);
+      await _finishLogin(user, 'Nama / Passkey Salesman salah');
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
@@ -102,12 +98,9 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserData?>> {
   Future<void> loginByApiKey(String apiKey) async {
     state = const AsyncValue.loading();
     try {
-      final repo = ref.read(authRepositoryProvider);
-      final user = await repo.loginByApiKey(apiKey);
-      if (user == null) throw Exception('API Key tidak valid');
-      await _saveSession(user.id);
-      ref.read(currentUserProvider.notifier).state = user;
-      state = AsyncValue.data(user);
+      final user =
+          await ref.read(authRepositoryProvider).loginByApiKey(apiKey);
+      await _finishLogin(user, 'Passkey Salesman tidak valid');
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
