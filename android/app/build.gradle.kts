@@ -25,7 +25,11 @@ android {
     defaultConfig {
         applicationId = "com.example.iposapk"
         minSdk = 23
-        targetSdk = 33 // Diturunkan ke 33 (Android 13) agar aman dari aturan ketat Android 14/15
+        // Target Android 15: menghindari peringatan Play Protect aplikasi lama.
+        // Izin Bluetooth/penyimpanan mengikuti aturan scoped storage modern;
+        // penanda Documents PatenGate tetap best-effort, salinan internal
+        // secure storage/prefs/native adalah jalur utama saat update menimpa.
+        targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 

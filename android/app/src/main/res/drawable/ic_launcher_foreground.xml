@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Putra Surabaya: atap toko emas, badan toko putih, pintu biru. -->
+    <path
+        android:fillColor="#F4B942"
+        android:pathData="M24,43 L54,25 L84,43 L78,51 L54,37 L30,51 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,50 L77,50 L77,80 Q77,84 73,84 L35,84 Q31,84 31,80 Z" />
+    <path
+        android:fillColor="#0B3C6C"
+        android:pathData="M46,84 L46,63 Q46,58 54,58 Q62,58 62,63 L62,84 Z" />
+    <path
+        android:fillColor="#F4B942"
+        android:pathData="M36,57 L43,57 L43,66 L36,66 Z M65,57 L72,57 L72,66 L65,66 Z" />
+</vector>

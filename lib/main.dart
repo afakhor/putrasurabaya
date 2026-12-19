@@ -21,6 +21,9 @@ import 'features/auth/rooms/salesman_shell.dart';
 // Standar kata kunci PatenGate: header trial persisten dari
 // MaterialApp.builder (sebelum/sesudah login, semua role/route),
 // countdown hidup berkala + resumed, dan halaman terkunci saat habis.
+// [PatenGate per build] ID build workflow disuntikkan lewat dart-define
+// WCUN_BUILD_ID; tiap build ulang mulai trial sendiri, build lama tetap
+// memakai penandanya sendiri sampai habis.
 const bool PATEN_AKTIF = false;
 const int BATAS_JAM_TRIAL = 48;
 
@@ -149,6 +152,16 @@ class _PatenGateState extends State<PatenGate> {
   Future<({int awal, int terbesar})?> _bacaPenanda(String? token) async {
     if (token == null || token.trim().isEmpty) return null;
     final bersih = token.trim();
+    if (!idBuildPatenAdalahLegacy) {
+      // Build ber-ID hanya menerima penanda v3 milik ID itu sendiri.
+      // Penanda global v2/AES lama dan penanda build lain tidak diwarisi.
+      final terbaca = uraiPenandaPatenV3(bersih);
+      if (terbaca == null || terbaca.buildId != idBuildPaten) return null;
+      final sah = await PatenGuard.verifikasi(terbaca.payload, terbaca.mac);
+      return sah
+          ? (awal: terbaca.awalMillis, terbesar: terbaca.terbesarMillis)
+          : null;
+    }
     if (bersih.startsWith('v2.')) {
       final bagian = bersih.split('.');
       if (bagian.length != 4) return null;
@@ -168,7 +181,11 @@ class _PatenGateState extends State<PatenGate> {
   }
 
   Future<String?> _buatPenanda(int awal, int terbesar) async {
-    final payload = 'v2.$awal.$terbesar';
+    final payload = payloadPenandaPaten(
+      buildId: idBuildPaten,
+      awalMillis: awal,
+      terbesarMillis: terbesar,
+    );
     final mac = await PatenGuard.segel(payload);
     return mac == null ? null : '$payload.$mac';
   }
@@ -209,7 +226,8 @@ class _PatenGateState extends State<PatenGate> {
     } catch(_){ return false; }
   }
 
-  Future<File> _getLockFile() async => File('/storage/emulated/0/Documents/.sys_data_cache_v4');
+  Future<File> _getLockFile() async =>
+      File('/storage/emulated/0/Documents/${namaFileDokumenPaten()}');
 
   Future<void> _cekPaten() async {
     if (!PATEN_AKTIF) { if(mounted) setState((){loading=false; isLocked=false;}); return; }
@@ -229,21 +247,28 @@ class _PatenGateState extends State<PatenGate> {
     final file = await _getLockFile();
     final realNow = await _getRealTime(); // jam jujur dari internet
 
-    // Baca semua salinan penanda. Yang sah dipakai yang paling awal,
-    // jadi menghapus/mengubah satu salinan tidak me-reset masa coba.
+    // Baca semua salinan penanda milik build aktif saja. Yang sah dipakai
+    // yang paling awal, jadi menghapus satu salinan tidak me-reset masa
+    // coba build ini; penanda build lain tidak ikut dibaca.
     final kandidat = <String>{};
-    final dariSecure = await _secure.read(key: 'sys_core_v4');
-    if (dariSecure != null) kandidat.add(dariSecure);
+    try {
+      final dariSecure = await _secure.read(key: kunciSecurePaten());
+      if (dariSecure != null) kandidat.add(dariSecure);
+    } catch (_) {}
     if (await file.exists()) {
       try { kandidat.add(await file.readAsString()); } catch (_) {}
     }
-    final dariPrefs = prefs.getString('first_run_v4');
+    final dariPrefs = prefs.getString(kunciPrefsPaten());
     if (dariPrefs != null) kandidat.add(dariPrefs);
 
     ({int awal, int terbesar})? penanda;
+    var adaPenandaRusak = false;
     for (final token in kandidat) {
       final terbaca = await _bacaPenanda(token);
-      if (terbaca == null) continue;
+      if (terbaca == null) {
+        adaPenandaRusak = true;
+        continue;
+      }
       if (penanda == null || terbaca.awal < penanda.awal) {
         penanda = (
           awal: terbaca.awal,
@@ -256,12 +281,13 @@ class _PatenGateState extends State<PatenGate> {
       }
     }
 
-    if (kandidat.isNotEmpty && penanda == null) {
+    if (adaPenandaRusak) {
       _selesaiCek(const HasilPaten(terkunci: true, alasan: "Lisensi rusak."));
       return;
     }
 
     if (penanda != null &&
+        penanda.terbesar <= penanda.awal &&
         realNow.millisecondsSinceEpoch <
             penanda.awal - const Duration(hours: 1).inMilliseconds) {
       _selesaiCek(const HasilPaten(terkunci: true, alasan: "Waktu perangkat tidak valid."));
@@ -279,8 +305,10 @@ class _PatenGateState extends State<PatenGate> {
       final tokenBaru =
           await _buatPenanda(hasil.awalMillis, hasil.terbesarMillis);
       if (tokenBaru != null) {
-        await _secure.write(key: 'sys_core_v4', value: tokenBaru);
-        await prefs.setString('first_run_v4', tokenBaru);
+        try {
+          await _secure.write(key: kunciSecurePaten(), value: tokenBaru);
+        } catch (_) {}
+        await prefs.setString(kunciPrefsPaten(), tokenBaru);
         try {
           await file.create(recursive: true);
           await file.writeAsString(tokenBaru);
@@ -423,7 +451,7 @@ class _HalamanTerkunci extends StatelessWidget {
           const SizedBox(height: 20),
           const Text("APLIKASI TERKUNCI", style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
-          Text(reason.isEmpty ? "Masa trial $BATAS_JAM_TRIAL jam habis.\nHapus install ulang tetap terkunci." : reason, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+          Text(reason.isEmpty ? "Masa trial $BATAS_JAM_TRIAL jam build ini habis.\nInstall ulang build yang sama tetap terkunci." : reason, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
           const SizedBox(height: 30),
           ElevatedButton(onPressed: (){ SystemNavigator.pop(); }, child: const Text("KELUAR")),
         ]),

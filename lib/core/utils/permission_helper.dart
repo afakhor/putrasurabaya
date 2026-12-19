@@ -13,7 +13,11 @@ class PermissionHelper {
         Permission.locationWhenInUse, // Diperlukan untuk scan Bluetooth pada Android 11 ke bawah
       ].request();
 
-      return statuses.values.every((s) => s.isGranted);
+      // Android 12+ tidak membutuhkan lokasi untuk scan Bluetooth
+      // neverForLocation, dan deklarasi lokasi dibatasi maxSdk 30.
+      // Printer cukup membutuhkan CONNECT; SCAN/ADVERTISE/lokasi
+      // bersifat pendukung sesuai versi Android.
+      return statuses[Permission.bluetoothConnect]?.isGranted ?? false;
     } catch (e) {
       return false;
     }

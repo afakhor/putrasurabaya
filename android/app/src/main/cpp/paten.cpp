@@ -183,11 +183,37 @@ std::array<uint8_t, 32> kunciTurunan(const std::string& cert,
   return sha256(cert + "|" + paket + "|" + garam);
 }
 
+std::string normalIdBuild(const std::string& mentah) {
+  std::string out;
+  for (char c : mentah) {
+    unsigned char u = static_cast<unsigned char>(c);
+    if (std::isalnum(u) || c == '_' || c == '-') {
+      out.push_back(c);
+    } else if (!out.empty() && out.back() != '-') {
+      out.push_back('-');
+    }
+    if (out.size() >= 64) break;
+  }
+  while (!out.empty() && (out.front() == '_' || out.front() == '-')) {
+    out.erase(out.begin());
+  }
+  while (!out.empty() && (out.back() == '_' || out.back() == '-')) {
+    out.pop_back();
+  }
+  return out.empty() ? "legacy" : out;
+}
+
+bool idLegacy(const std::string& buildId) { return buildId == "legacy"; }
+
 std::string macState(const std::string& cert, const std::string& paket,
-                     int64_t awal, int64_t terbesar) {
+                     const std::string& buildId, int64_t awal,
+                     int64_t terbesar) {
   auto key = kunciTurunan(cert, paket, garamState());
-  return hex(hmac(key, "2|" + std::to_string(awal) + "|" +
-                           std::to_string(terbesar)));
+  std::string pesan = idLegacy(buildId)
+      ? "2|" + std::to_string(awal) + "|" + std::to_string(terbesar)
+      : "3|" + buildId + "|" + std::to_string(awal) + "|" +
+            std::to_string(terbesar);
+  return hex(hmac(key, pesan));
 }
 
 std::string macSegel(const std::string& cert, const std::string& paket,
@@ -336,13 +362,19 @@ bool ambilInfo(JNIEnv* env, jobject context, InfoAplikasi& info) {
 }
 
 bool tulisState(const std::string& path, const std::string& cert,
-                const std::string& paket, int64_t awal, int64_t terbesar) {
+                const std::string& paket, const std::string& buildId,
+                int64_t awal, int64_t terbesar) {
   std::string tmp = path + ".tmp";
   {
     std::ofstream out(tmp, std::ios::trunc);
     if (!out) return false;
-    out << "2|" << awal << "|" << terbesar << "|"
-        << macState(cert, paket, awal, terbesar) << "\n";
+    if (idLegacy(buildId)) {
+      out << "2|" << awal << "|" << terbesar << "|"
+          << macState(cert, paket, buildId, awal, terbesar) << "\n";
+    } else {
+      out << "3|" << buildId << "|" << awal << "|" << terbesar << "|"
+          << macState(cert, paket, buildId, awal, terbesar) << "\n";
+    }
     out.flush();
     if (!out) return false;
   }
@@ -357,7 +389,9 @@ Java_com_example_iposapk_PatenNative_nativeCek(JNIEnv* env, jobject,
                                                jstring expected,
                                                jlong batasJam,
                                                jlong sekarangMillis,
-                                               jlong awalWarisanMillis) {
+                                               jlong awalWarisanMillis,
+                                               jstring buildIdMentah) {
+  const std::string buildId = normalIdBuild(teksJni(env, buildIdMentah));
   int64_t kode = 0;
   int64_t awal = 0;
   int64_t terbesar = 0;
@@ -373,7 +407,12 @@ Java_com_example_iposapk_PatenNative_nativeCek(JNIEnv* env, jobject,
     } else if (adaDebugger()) {
       kode = 3;
     } else {
+      // State native dipisah per build. Legacy memakai berkas lama;
+      // build ber-ID memakai suffix hash ID dan HMAC terikat ID itu.
       std::string path = info.berkasDir + "/" + namaBerkas();
+      if (!idLegacy(buildId)) {
+        path += "." + hex(sha256(buildId)).substr(0, 16);
+      }
       std::ifstream in(path);
       bool ada = static_cast<bool>(in);
       bool sah = false;
@@ -383,9 +422,18 @@ Java_com_example_iposapk_PatenNative_nativeCek(JNIEnv* env, jobject,
         long long a = 0;
         long long t = 0;
         char mac[128] = {};
-        if (std::sscanf(isi.c_str(), "2|%lld|%lld|%127s", &a, &t, mac) == 3 &&
-            a > 0 && t >= a &&
-            samaTetap(macState(info.cert, info.paket, a, t), mac)) {
+        char idDiBerkas[65] = {};
+        bool formatSah = false;
+        if (idLegacy(buildId)) {
+          formatSah =
+              std::sscanf(isi.c_str(), "2|%lld|%lld|%127s", &a, &t, mac) == 3;
+        } else {
+          formatSah = std::sscanf(isi.c_str(), "3|%64[^|]|%lld|%lld|%127s",
+                                  idDiBerkas, &a, &t, mac) == 4 &&
+                      buildId == idDiBerkas;
+        }
+        if (formatSah && a > 0 && t >= a &&
+            samaTetap(macState(info.cert, info.paket, buildId, a, t), mac)) {
           awal = a;
           terbesar = t;
           sah = true;
@@ -405,7 +453,7 @@ Java_com_example_iposapk_PatenNative_nativeCek(JNIEnv* env, jobject,
         } else {
           int64_t efektif = std::max<int64_t>({sekarangMillis, terbesar, awal});
           terbesar = efektif;
-          if (!tulisState(path, info.cert, info.paket, awal, terbesar)) {
+          if (!tulisState(path, info.cert, info.paket, buildId, awal, terbesar)) {
             kode = 4;
           } else {
             int64_t batas = awal + batasJam * 60LL * 60LL * 1000LL;

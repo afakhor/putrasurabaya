@@ -16,7 +16,8 @@ object PatenNative {
         expected: String,
         batasJam: Long,
         sekarangMillis: Long,
-        awalWarisanMillis: Long
+        awalWarisanMillis: Long,
+        buildId: String
     ): LongArray
 
     external fun nativeSegel(
@@ -45,7 +46,8 @@ class MainActivity : FlutterActivity() {
                                 (call.argument<Number>("batasJam")?.toLong() ?: 48L),
                                 (call.argument<Number>("sekarangMillis")?.toLong()
                                     ?: System.currentTimeMillis()),
-                                (call.argument<Number>("awalWarisanMillis")?.toLong() ?: 0L)
+                                (call.argument<Number>("awalWarisanMillis")?.toLong() ?: 0L),
+                                call.argument<String>("buildId") ?: "legacy"
                             )
                             result.success(
                                 mapOf(
