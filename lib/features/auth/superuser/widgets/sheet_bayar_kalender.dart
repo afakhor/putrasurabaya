@@ -241,7 +241,7 @@ class _SheetBayarState extends State<_SheetBayar> {
           top: 48, bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Container(
         decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
+          color: Theme.of(context).colorScheme.surface, // [BACKGROUND-SOLID]
           borderRadius:
               const BorderRadius.vertical(top: Radius.circular(24)),
         ),

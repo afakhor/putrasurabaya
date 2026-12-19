@@ -32,7 +32,7 @@ import 'daos/shift_dao.dart';
 import 'daos/expense_dao.dart';
 part 'local_database.g.dart';
 
-@DriftDatabase(tables: [Users, ShiftKasir, Categories, Products, ProductAssets, ProductUnits, ProductVariants, ProductBundleItems, Suppliers, StockMutations, Purchases, PurchaseItems, Transactions, TransactionItems, Customers, Payables, Receivables, DebtPayments, Expenses, AuditLogs, FraudAlerts, ClosingBooks, CategoryReportSnapshots, SalesOrders, SalesOrderItems])
+@DriftDatabase(tables: [Users, ShiftKasir, Categories, Products, ProductAssets, ProductUnits, ProductVariants, ProductBundleItems, Suppliers, StockMutations, Purchases, PurchaseItems, Transactions, TransactionItems, Customers, Payables, Receivables, DebtPayments, Expenses, AuditLogs, FraudAlerts, ClosingBooks, CategoryReportSnapshots, SalesOrders, SalesOrderItems, CustomerAssignmentHistories])
 class LocalDatabase extends _$LocalDatabase {
   LocalDatabase() : super(driftDatabase(name: 'putra_sby_db_v21'));
   late final UserDao userDao = UserDao(this);
@@ -52,7 +52,7 @@ class LocalDatabase extends _$LocalDatabase {
   late final ExpenseDao expenseDao = ExpenseDao(this);
   AuditLogDao get fraudAlertDao => auditLogDao;
   
-  @override int get schemaVersion => 31; // [SURAT-PESANAN] 31: tabel surat pesanan
+  @override int get schemaVersion => 32; // [PEMBAGIAN-CUSTOMER] 32: pembagian customer Owner-Sales
   
   @override MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
@@ -80,6 +80,18 @@ class LocalDatabase extends _$LocalDatabase {
       if(from < 31){
         await m.createTable(salesOrders);
         await m.createTable(salesOrderItems);
+      }
+      // [PEMBAGIAN-CUSTOMER] kolom pembagian + tabel riwayat saja.
+      // Customer lama tetap aktif milik Owner, belum dibagi
+      // (assignedSalesId null); tidak ditebak dari faktur lama.
+      if(from < 32){
+        await m.addColumn(customers, customers.assignedSalesId);
+        await m.addColumn(customers, customers.sumberCustomer);
+        await m.addColumn(customers, customers.statusPersetujuan);
+        await m.addColumn(customers, customers.requestedBySalesId);
+        await m.addColumn(customers, customers.approvedBy);
+        await m.addColumn(customers, customers.approvedAt);
+        await m.createTable(customerAssignmentHistories);
       }
       if(from >= 27 && from < 29){
         await m.addColumn(closingBooks, closingBooks.kasMasuk);

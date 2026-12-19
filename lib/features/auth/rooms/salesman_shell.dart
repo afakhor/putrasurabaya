@@ -6,6 +6,7 @@ import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/features/auth/auth_provider.dart';
 import 'package:ud_putra_kasir/features/auth/login_main_page.dart';
 import 'package:ud_putra_kasir/features/auth/rooms/salesman_dashboard.dart';
+import 'package:ud_putra_kasir/core/utils/pembagian_customer.dart';
 import 'package:ud_putra_kasir/features/auth/salesman_policy.dart';
 import 'package:ud_putra_kasir/features/auth/superuser/product/product_page.dart';
 
@@ -28,6 +29,7 @@ class _SalesmanShellState extends ConsumerState<SalesmanShell> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Konfirmasi Logout'),
         content: Text('Yakin keluar dari Salesman ${widget.user.name}?'),
@@ -323,51 +325,186 @@ class _ShortcutSalesman extends StatelessWidget {
   }
 }
 
-class _CustomerSalesmanPage extends StatelessWidget {
+/// [PEMBAGIAN-CUSTOMER] Customer tugas aktif Sales ini + pengajuan
+/// customer barunya (menunggu/ditolak). Customer Sales lain dan
+/// customer Owner belum dibagi tidak tampil.
+class _CustomerSalesmanPage extends ConsumerWidget {
   final UserData user;
   const _CustomerSalesmanPage({required this.user});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final db = ref.watch(localDatabaseProvider);
     final bolehAjukan = SalesmanPolicy.can(user, 'canCreateCustomer');
-    return _PageScaffold(
-      title: 'Customer Saya',
-      children: [
-        _InfoCard(
-          Icons.people_alt_rounded,
-          'Customer tugas ${user.name}',
-          const [
-            'Customer milik toko/Owner.',
-            'Satu customer hanya satu Salesman penanggung jawab.',
-            'Customer Salesman lain tidak tampil.',
-            'Pindah Salesman hanya keputusan Owner.',
-          ],
-        ),
-        const SizedBox(height: 12),
-        _InfoCard(
-          Icons.person_add_alt_1_rounded,
-          bolehAjukan
-              ? 'Ajukan Customer Baru'
-              : 'Ajukan Customer Baru — tidak diizinkan',
-          const [
-            'Salesman menginput nama, HP/WA, alamat/kota, dan catatan.',
-            'Status Menunggu Owner dan belum bisa difaktur.',
-            'Tier, tempo, dan plafon ditetapkan Owner.',
-            'Nomor HP/WA dobel tidak membuat customer kedua.',
-          ],
-        ),
-        const SizedBox(height: 12),
-        const _InfoCard(
-          Icons.edit_note_rounded,
-          'Update Customer',
-          [
-            'Owner atau Salesman penanggung jawab bisa menginput update.',
-            'Update nama, HP/WA, dan alamat dari Salesman menunggu Owner.',
-            'Blacklist, nonaktif, hapus, tier, tempo, plafon, dan pindah Salesman otoritas Owner.',
-          ],
-        ),
-      ],
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Customer Saya',
+            style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w800)),
+        actions: [
+          IconButton(
+            tooltip: 'Tutup',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      ),
+      body: StreamBuilder<List<CustomerData>>(
+        stream: db.customerDao.watchSemuaCustomerOwner(),
+        builder: (context, snap) {
+          final semua = snap.data ?? const <CustomerData>[];
+          final tugas = semua
+              .where((c) => customerTugasSales(
+                    assignedSalesId: c.assignedSalesId,
+                    statusPersetujuan: c.statusPersetujuan,
+                    status: c.status,
+                    salesId: user.id,
+                  ))
+              .toList();
+          final pengajuan = semua
+              .where((c) => pengajuanCustomerSales(
+                    requestedBySalesId: c.requestedBySalesId,
+                    statusPersetujuan: c.statusPersetujuan,
+                    salesId: user.id,
+                  ))
+              .toList();
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: Text(bolehAjukan
+                      ? 'Ajukan Customer Baru · Menunggu Owner'
+                      : 'Ajukan Customer Baru — tidak diizinkan'),
+                  onPressed: bolehAjukan
+                      ? () => _ajukan(context, db)
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text('Customer Tugas (${tugas.length})',
+                  style: const TextStyle(
+                      fontFamily: 'Poppins', fontWeight: FontWeight.w800)),
+              if (tugas.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('Belum ada customer tugas dari Owner.'),
+                ),
+              for (final c in tugas)
+                Card(
+                  child: ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.storefront_rounded),
+                    title: Text(c.name,
+                        style: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13)),
+                    subtitle: Text(
+                        '${c.wa ?? c.phone ?? '-'} · ${c.kota ?? '-'} · ${c.tierHarga} · ${c.paymentType}',
+                        style: const TextStyle(fontSize: 11)),
+                  ),
+                ),
+              if (pengajuan.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                const Text('Pengajuan Saya',
+                    style: TextStyle(
+                        fontFamily: 'Poppins', fontWeight: FontWeight.w800)),
+                for (final c in pengajuan)
+                  Card(
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(
+                          c.statusPersetujuan == kPersetujuanMenunggu
+                              ? Icons.hourglass_top_rounded
+                              : Icons.cancel_rounded),
+                      title: Text(c.name,
+                          style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13)),
+                      subtitle: Text(
+                          '${c.wa ?? c.phone ?? '-'} · ${c.kota ?? '-'}',
+                          style: const TextStyle(fontSize: 11)),
+                      trailing: Text(labelPersetujuan(c.statusPersetujuan),
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+              ],
+            ],
+          );
+        },
+      ),
     );
+  }
+
+  Future<void> _ajukan(BuildContext context, LocalDatabase db) async {
+    final namaC = TextEditingController();
+    final waC = TextEditingController();
+    final kotaC = TextEditingController();
+    final alamatC = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
+        title: const Text('Ajukan Customer Baru',
+            style: TextStyle(fontFamily: 'Poppins', fontSize: 15)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+                controller: namaC,
+                autofocus: true,
+                decoration:
+                    const InputDecoration(labelText: 'Nama Customer *')),
+            TextField(
+                controller: waC,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'No HP/WA')),
+            TextField(
+                controller: kotaC,
+                decoration: const InputDecoration(labelText: 'Kota')),
+            TextField(
+                controller: alamatC,
+                decoration: const InputDecoration(labelText: 'Alamat')),
+          ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Ajukan')),
+        ],
+      ),
+    );
+    if (ok != true || namaC.text.trim().isEmpty || !context.mounted) return;
+    final dobel = await db.customerDao.cariDobel(
+        name: namaC.text.trim(),
+        wa: waC.text.trim().isEmpty ? null : waC.text.trim());
+    if (!context.mounted) return;
+    if (dobel != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Sudah ada: ${dobel.name}')));
+      return;
+    }
+    // Tier/tempo/plafon ditetapkan Owner; pengajuan memakai default
+    // Umum/Tunai dan belum bisa difaktur sebelum disetujui.
+    await db.customerDao.createCustomerFull(
+      name: namaC.text.trim(),
+      wa: waC.text.trim().isEmpty ? null : waC.text.trim(),
+      kota: kotaC.text.trim().isEmpty ? null : kotaC.text.trim(),
+      address: alamatC.text.trim().isEmpty ? null : alamatC.text.trim(),
+      sumberCustomer: kSumberSales,
+      statusPersetujuan: kPersetujuanMenunggu,
+      requestedBySalesId: user.id,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Pengajuan terkirim · Menunggu Owner')));
+    }
   }
 }
 

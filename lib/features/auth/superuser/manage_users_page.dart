@@ -5,6 +5,7 @@ import '../../../core/database/daos/user_dao.dart';
 import '../../../core/utils/config.dart'; // untuk GlassCard
 import 'manage_permission_page.dart';
 import 'detail_salesman_page.dart';
+import 'pembagian_customer_page.dart';
 
 final allUsersProvider = StreamProvider<List<UserData>>((ref) {
   final dao = ref.watch(userDaoProvider);
@@ -65,6 +66,15 @@ class ManageUsersPage extends ConsumerWidget {
                   ),
                 );
               },
+            ),
+            Positioned(
+              left: 16, bottom: 85,
+              child: FloatingActionButton.extended(
+                backgroundColor: Colors.black, foregroundColor: Colors.white,
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PembagianCustomerPage())),
+                icon: const Icon(Icons.people_alt_rounded),
+                label: const Text('Pembagian Customer'),
+              ),
             ),
             Positioned(
               right: 16, bottom: 85,

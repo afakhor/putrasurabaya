@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/local_database.dart';
 import '../../../core/utils/config.dart';
 import '../../../core/utils/format_rupiah.dart';
+import 'pembagian_customer_page.dart';
 
 class ManagePermissionPage extends ConsumerStatefulWidget {
   final UserData user;
@@ -99,6 +100,21 @@ class _ManagePermissionPageState extends ConsumerState<ManagePermissionPage> {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.people_alt_rounded),
+              label: const Text('Customer Sales'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      PembagianCustomerPage(awalSalesId: widget.user.id),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 20),

@@ -554,10 +554,14 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     final kotaC = TextEditingController();
     String tier = 'Umum';
     String kategori = 'Cash';
+    String? keSales;
+    final daftarSales = await _db.userDao.watchAllSalesmen().first;
+    if (!mounted) return null;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
+          backgroundColor: Theme.of(ctx).colorScheme.surface,
           title: const Text('Customer Baru', style: TextStyle(fontSize: 15)),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -595,6 +599,21 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                     .toList(),
                 onChanged: (v) => setD(() => kategori = v ?? 'Cash'),
               ),
+              // [PEMBAGIAN-CUSTOMER] Owner bebas memberi ke Sales siapa
+              // atau Belum Dibagi; tambahan Owner langsung aktif.
+              DropdownButtonFormField<String?>(
+                value: keSales,
+                decoration:
+                    const InputDecoration(labelText: 'Berikan ke Sales'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                      value: null, child: Text('Belum Dibagi')),
+                  for (final u in daftarSales)
+                    DropdownMenuItem<String?>(
+                        value: u.id, child: Text(u.name)),
+                ],
+                onChanged: (v) => setD(() => keSales = v),
+              ),
             ]),
           ),
           actions: [
@@ -615,6 +634,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       kota: kotaC.text.trim().isEmpty ? null : kotaC.text.trim(),
       tierHarga: tier,
       paymentType: kategori,
+      assignedSalesId: keSales,
     );
     return _db.customerDao.getCustomerById(id);
   }

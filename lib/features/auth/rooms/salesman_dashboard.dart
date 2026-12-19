@@ -10,6 +10,7 @@ import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
 import 'package:ud_putra_kasir/core/utils/dashboard_salesman.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import 'package:ud_putra_kasir/core/utils/paket_rakit.dart';
+import 'package:ud_putra_kasir/core/utils/pembagian_customer.dart';
 import 'package:ud_putra_kasir/features/auth/salesman_policy.dart';
 import 'package:ud_putra_kasir/features/auth/superuser/product/product_page.dart';
 import 'package:ud_putra_kasir/features/auth/superuser/widgets/daftar_faktur_arus.dart';
@@ -43,11 +44,12 @@ class _Data {
   final Map<String, double> qtyTeam30;
   final List<ReceivableData> piutangSaya;
   final List<CustomerData> customerSaya;
+  final List<CustomerData> pengajuanCustomer;
   final List<SalesOrderData> pesananSaya;
   final double target;
   const _Data(this.txSaya, this.produk, this.resep, this.qtySaya30,
-      this.qtyTeam30, this.piutangSaya, this.customerSaya, this.pesananSaya,
-      this.target);
+      this.qtyTeam30, this.piutangSaya, this.customerSaya,
+      this.pengajuanCustomer, this.pesananSaya, this.target);
 }
 
 const _namaHariPanjang = [
@@ -182,20 +184,30 @@ class _State extends ConsumerState<SalesmanDashboard> {
         piutang.where((r) => r.salesId == uid || r.salesmanId == uid).toList();
     final pesananSaya = pesanan.where((o) => o.salesId == uid).toList();
 
-    final ids = <String>{
-      for (final t in txSaya)
-        if (t.customerId != null) t.customerId!,
-      for (final r in piutangSaya) ...[
-        if (r.customerId != null) r.customerId!,
-        if (r.customerIdRef != null) r.customerIdRef!,
-      ],
-      for (final o in pesananSaya) o.customerId,
-    };
-    final customerSaya = customer.where((c) => ids.contains(c.id)).toList()
+    // [PEMBAGIAN-CUSTOMER] Customer tugas dari pembagian Owner,
+    // bukan tebakan faktur/piutang/surat pesanan lama. Faktur lama
+    // tetap atas Sales pembuatnya untuk omset/tagihan historis.
+    final customerSaya = customer
+        .where((c) => customerTugasSales(
+              assignedSalesId: c.assignedSalesId,
+              statusPersetujuan: c.statusPersetujuan,
+              status: c.status,
+              salesId: uid,
+            ))
+        .toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final pengajuanCustomer = customer
+        .where((c) => pengajuanCustomerSales(
+              requestedBySalesId: c.requestedBySalesId,
+              statusPersetujuan: c.statusPersetujuan,
+              salesId: uid,
+            ))
+        .toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
     return _Data(txSaya, produk, resep, qtySaya, qtyTeam, piutangSaya,
-        customerSaya, pesananSaya, saya?.targetOmsetBulan ?? 0);
+        customerSaya, pengajuanCustomer, pesananSaya,
+        saya?.targetOmsetBulan ?? 0);
   }
 
   double _stokTampil(_Data d, ProductData p) {
@@ -224,7 +236,7 @@ class _State extends ConsumerState<SalesmanDashboard> {
             top: 48, bottom: MediaQuery.of(ctx).viewInsets.bottom),
         child: Container(
           decoration: BoxDecoration(
-            color: Theme.of(ctx).scaffoldBackgroundColor,
+            color: Theme.of(ctx).colorScheme.surface, // [BACKGROUND-SOLID]
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: SafeArea(
@@ -1208,6 +1220,7 @@ class _SuratPesananSheetState extends ConsumerState<_SuratPesananSheet> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: Theme.of(ctx).colorScheme.surface,
           title: Text('${o.orderNo} terkirim?'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1357,6 +1370,7 @@ class _SuratPesananSheetState extends ConsumerState<_SuratPesananSheet> {
                     final dibuat = await showModalBottomSheet<bool>(
                       context: context,
                       isScrollControlled: true,
+                      backgroundColor: Theme.of(context).colorScheme.surface,
                       builder: (_) => _BuatPesananSheet(
                           data: widget.data,
                           toko: widget.toko,
@@ -1771,6 +1785,21 @@ class _CustomerSheetState extends State<_CustomerSheet> {
               onTap: () => _toggle(c),
             );
           }),
+        if (d.pengajuanCustomer.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          for (final c in d.pengajuanCustomer)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                  c.statusPersetujuan == kPersetujuanMenunggu
+                      ? Icons.hourglass_top_rounded
+                      : Icons.cancel_rounded),
+              title: Text(c.name, style: _kecil),
+              trailing: Text(labelPersetujuan(c.statusPersetujuan),
+                  style: _kecil),
+            ),
+        ],
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
