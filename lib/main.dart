@@ -24,8 +24,8 @@ import 'features/auth/rooms/salesman_shell.dart';
 // [PatenGate per build] ID build workflow disuntikkan lewat dart-define
 // WCUN_BUILD_ID; tiap build ulang mulai trial sendiri, build lama tetap
 // memakai penandanya sendiri sampai habis.
-const bool PATEN_AKTIF = false;
-const int BATAS_JAM_TRIAL = 48;
+const bool PATEN_AKTIF = true;
+const int BATAS_JAM_TRIAL = 120;
 
 // [PatenGate] Status cek awal/berkala dibaca header global. Null berarti
 // cek awal masih berjalan; header hanya menampilkan TRIAL dan belum
