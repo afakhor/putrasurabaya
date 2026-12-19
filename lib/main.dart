@@ -21,6 +21,13 @@ import 'features/auth/rooms/salesman_shell.dart';
 // Standar kata kunci PatenGate: header trial persisten dari
 // MaterialApp.builder (sebelum/sesudah login, semua role/route),
 // countdown hidup berkala + resumed, dan halaman terkunci saat habis.
+// Teks halaman terkunci standar graftable PatenGate:
+// Judul: APLIKASI TERKUNCI KELANJUTANNYA HUBUNGI 👨‍💻BASKORO WINGCHUN OWNER BABE.INFO
+// Isi: Mohon Maaf Masa trial ${BATAS_JAM_TRIAL ~/ 24} HARI build ini habis.
+// Install ulang build yang sama tetap terkunci.
+//
+//        Aplikasi ini dibuat oleh Baskoro Wingchun Owner BABE.INFO
+// Cangkok PatenGate ke repo lain wajib membawa teks persis itu.
 // [PatenGate per build] ID build workflow disuntikkan lewat dart-define
 // WCUN_BUILD_ID; tiap build ulang mulai trial sendiri, build lama tetap
 // memakai penandanya sendiri sampai habis.
@@ -449,9 +456,9 @@ class _HalamanTerkunci extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.lock, size: 90, color: Colors.red),
           const SizedBox(height: 20),
-          const Text("APLIKASI TERKUNCI", style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+          const Text("APLIKASI TERKUNCI KELANJUTANNYA HUBUNGI 👨‍💻BASKORO WINGCHUN OWNER BABE.INFO", textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
-          Text(reason.isEmpty ? "Masa trial $BATAS_JAM_TRIAL jam build ini habis.\nInstall ulang build yang sama tetap terkunci." : reason, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+          Text(reason.isEmpty ? "Mohon Maaf Masa trial ${BATAS_JAM_TRIAL ~/ 24} HARI build ini habis.\nInstall ulang build yang sama tetap terkunci.\n\n       Aplikasi ini dibuat oleh Baskoro Wingchun Owner BABE.INFO" : reason, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
           const SizedBox(height: 30),
           ElevatedButton(onPressed: (){ SystemNavigator.pop(); }, child: const Text("KELUAR")),
         ]),
