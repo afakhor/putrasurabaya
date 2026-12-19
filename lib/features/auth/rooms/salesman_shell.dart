@@ -7,6 +7,7 @@ import 'package:ud_putra_kasir/features/auth/auth_provider.dart';
 import 'package:ud_putra_kasir/features/auth/login_main_page.dart';
 import 'package:ud_putra_kasir/features/auth/rooms/salesman_dashboard.dart';
 import 'package:ud_putra_kasir/features/auth/salesman_policy.dart';
+import 'package:ud_putra_kasir/features/auth/superuser/product/product_page.dart';
 
 /// [RUANG-SALESMAN] Navbar hanya Dashboard, Master, Shortcut.
 /// Tidak ada Admin, Akses, Audit, HPP, laba, supplier, hutang,
@@ -200,53 +201,14 @@ class _DashboardSalesman extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // [DASHBOARD-SALESMAN] Tile besar Omset/Stock/Customer di atas;
-    // tile Hak & Kewajiban dan chip Customer Saya dibuang dari Dashboard
-    // (Master tetap). Pengajuan/Sinkron/Katalog/Faktur/Piutang tetap.
+    // [DASHBOARD-SALESMAN] Kotak-kotak berawal dari Kunjungan RKS:
+    // Omset, Tagihan Tempo, Surat Pesanan, Stock Update, Customer,
+    // Pengajuan, Sinkron. Hak & Kewajiban Master saja.
     return SalesmanDashboard(
       user: user,
       onTambahCustomer: () => onOpen(_CustomerSalesmanPage(user: user)),
-      bawah: Column(
-        children: [
-          const Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _ChipStatus(
-                Icons.fact_check_rounded,
-                'Pengajuan',
-                'Menunggu Owner',
-              ),
-              _ChipStatus(
-                Icons.sync_rounded,
-                'Sinkron',
-                'Belum tersambung',
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _TileGrid([
-            _TileData(
-              Icons.inventory_2_rounded,
-              'Katalog',
-              'Harga jual · stok tampil',
-              () => onOpen(const _KatalogPage()),
-            ),
-            _TileData(
-              Icons.receipt_long_rounded,
-              'Faktur',
-              'Draft · final · riwayat saya',
-              () => onOpen(const _FakturPage()),
-            ),
-            _TileData(
-              Icons.account_balance_wallet_rounded,
-              'Piutang',
-              'Jatuh tempo tugas saya',
-              () => onOpen(const _PiutangPage()),
-            ),
-          ]),
-        ],
-      ),
+      onPengajuan: () => onOpen(const _PengajuanPage()),
+      onSinkron: () => onOpen(const _SinkronPage()),
     );
   }
 }
@@ -272,7 +234,7 @@ class _MasterSalesman extends StatelessWidget {
             Icons.inventory_2_rounded,
             'Katalog',
             'Barang · harga jual · stok',
-            () => onOpen(const _KatalogPage()),
+            () => onOpen(const _KatalogSalesmanPage()),
           ),
           _TileData(
             Icons.account_balance_wallet_rounded,
@@ -409,25 +371,27 @@ class _CustomerSalesmanPage extends StatelessWidget {
   }
 }
 
-class _KatalogPage extends StatelessWidget {
-  const _KatalogPage();
+class _KatalogSalesmanPage extends StatelessWidget {
+  const _KatalogSalesmanPage();
 
   @override
   Widget build(BuildContext context) {
-    return const _PageScaffold(
-      title: 'Katalog',
-      children: [
-        _InfoCard(
-          Icons.inventory_2_rounded,
-          'Katalog',
-          [
-            'Nama, kode, satuan, harga jual, dan stok tampil.',
-            'Salesman hanya membaca katalog.',
-            'Master barang dan harga resmi otoritas Owner.',
-            'HPP, margin, dan laba tidak tampil.',
-          ],
-        ),
-      ],
+    // [KATALOG-SALESMAN] Katalog Barang sama persis login Owner,
+    // hanya tanpa FAB dan tanpa aksi/info Owner.
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Katalog Barang',
+            style: TextStyle(
+                fontFamily: 'Poppins', fontWeight: FontWeight.w800)),
+        actions: [
+          IconButton(
+            tooltip: 'Tutup',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      ),
+      body: const ProductPage(salesman: true),
     );
   }
 }
@@ -655,56 +619,6 @@ class _PageScaffold extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
         children: children,
-      ),
-    );
-  }
-}
-
-class _ChipStatus extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  const _ChipStatus(this.icon, this.label, this.value);
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: (isDark ? const Color(0xFF0F172A) : Colors.white)
-            .withOpacity(0.82),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: isDark ? Colors.white12 : Colors.black12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 18),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  fontFamily: 'Poppins',
-                ),
-              ),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: isDark ? Colors.white60 : Colors.black54,
-                  fontFamily: 'Poppins',
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

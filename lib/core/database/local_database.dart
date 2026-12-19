@@ -13,6 +13,7 @@ import 'tables/category_table.dart';
 import 'tables/purchase_table.dart';
 import 'tables/audit_log_table.dart';
 import 'tables/closing_book_table.dart';
+import 'tables/sales_order_table.dart'; // [SURAT-PESANAN]
 import 'daos/user_dao.dart';
 import 'daos/dashboard_dao.dart';
 import 'daos/category_dao.dart';
@@ -31,7 +32,7 @@ import 'daos/shift_dao.dart';
 import 'daos/expense_dao.dart';
 part 'local_database.g.dart';
 
-@DriftDatabase(tables: [Users, ShiftKasir, Categories, Products, ProductAssets, ProductUnits, ProductVariants, ProductBundleItems, Suppliers, StockMutations, Purchases, PurchaseItems, Transactions, TransactionItems, Customers, Payables, Receivables, DebtPayments, Expenses, AuditLogs, FraudAlerts, ClosingBooks, CategoryReportSnapshots])
+@DriftDatabase(tables: [Users, ShiftKasir, Categories, Products, ProductAssets, ProductUnits, ProductVariants, ProductBundleItems, Suppliers, StockMutations, Purchases, PurchaseItems, Transactions, TransactionItems, Customers, Payables, Receivables, DebtPayments, Expenses, AuditLogs, FraudAlerts, ClosingBooks, CategoryReportSnapshots, SalesOrders, SalesOrderItems])
 class LocalDatabase extends _$LocalDatabase {
   LocalDatabase() : super(driftDatabase(name: 'putra_sby_db_v21'));
   late final UserDao userDao = UserDao(this);
@@ -51,7 +52,7 @@ class LocalDatabase extends _$LocalDatabase {
   late final ExpenseDao expenseDao = ExpenseDao(this);
   AuditLogDao get fraudAlertDao => auditLogDao;
   
-  @override int get schemaVersion => 30; // [DASHBOARD-SALESMAN] 30: target omset Salesman
+  @override int get schemaVersion => 31; // [SURAT-PESANAN] 31: tabel surat pesanan
   
   @override MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
@@ -74,6 +75,11 @@ class LocalDatabase extends _$LocalDatabase {
       // [DASHBOARD-SALESMAN] target omset per Salesman; data lama aman.
       if(from < 30){
         await m.addColumn(users, users.targetOmsetBulan);
+      }
+      // [SURAT-PESANAN] tabel pesanan saja; data lama tidak disentuh.
+      if(from < 31){
+        await m.createTable(salesOrders);
+        await m.createTable(salesOrderItems);
       }
       if(from >= 27 && from < 29){
         await m.addColumn(closingBooks, closingBooks.kasMasuk);

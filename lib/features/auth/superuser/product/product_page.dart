@@ -18,7 +18,12 @@ import '../stock/kartu_stock_page.dart';
 final searchQueryProvider = StateProvider<String>((ref) => '');
 
 class ProductPage extends ConsumerStatefulWidget {
-  const ProductPage({super.key});
+  // [KATALOG-SALESMAN] Halaman katalog yang sama persis seperti
+  // login Owner, hanya tanpa FAB dan tanpa aksi/info Owner:
+  // tidak ada HPP/margin/laba/supplier/mutasi/edit harga/Draft
+  // Kilat/kamera untuk Salesman.
+  final bool salesman;
+  const ProductPage({super.key, this.salesman = false});
   @override
   ConsumerState<ProductPage> createState() => _ProductPageState();
 }
@@ -287,7 +292,12 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               if (terpilih != null)
-                Text(infoPaket[terpilih.id] != null
+                Text(widget.salesman
+                    // [KATALOG-SALESMAN] info tanpa HPP.
+                    ? '${terpilih.name}${infoPaket[terpilih.id] != null ? ' [PAKET]' : ''} • SKU ${terpilih.code ?? '-'} • '
+                        '${infoPaket[terpilih.id] != null ? infoPaket[terpilih.id]!.teksBisaPaket : 'Stok ${terpilih.stock} ${terpilih.unit}'} • '
+                        'Jual ${formatRupiah(terpilih.sellPriceGeneral > 0 ? terpilih.sellPriceGeneral : terpilih.sellPrice)}'
+                    : infoPaket[terpilih.id] != null
                     // [PAKET-RAKIT] info paket: bisa berapa + HPP resep.
                     ? '${terpilih.name} [PAKET] • SKU ${terpilih.code ?? '-'} • '
                         '${infoPaket[terpilih.id]!.teksBisaPaket} • '
@@ -299,7 +309,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                         'HPP ${formatRupiah(terpilih.buyPrice)}')
               else
                 const Text('Belum pilih barang — tap barang di katalog untuk menyaring log.'),
-              if (terpilih != null)
+              if (terpilih != null && !widget.salesman)
                 Row(children: [
                   TextButton(
                       onPressed: () => _openForm(context, product: terpilih),
@@ -323,7 +333,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             ]),
           ),
         ),
-        if (_mode != null)
+        if (_mode != null && !widget.salesman)
           FutureBuilder<List<(String, String, DateTime)>>(
             future: _muatLog(),
             builder: (ctx, snap) {
@@ -419,7 +429,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                 return app_config.GlassCard(padding: EdgeInsets.zero, radius: 16, onTap: () => setState(() => _terpilihId = _terpilihId == p.id ? null : p.id), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Stack(children: [
                     _imageOrText(p, asset),
-                    Positioned(top: 6, right: 6, child: InkWell(onTap: () => _uploadImage(p), child: Container(padding: const EdgeInsets.all(5), decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.camera_alt, color: Colors.white, size: 14)))),
+                    if (!widget.salesman) Positioned(top: 6, right: 6, child: InkWell(onTap: () => _uploadImage(p), child: Container(padding: const EdgeInsets.all(5), decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.camera_alt, color: Colors.white, size: 14)))),
                     Positioned(top: 6, left: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3), decoration: BoxDecoration(color: infoPaket[p.id] != null ? Colors.purple.shade700 : (p.stock <= p.minStock? Colors.red : Colors.green), borderRadius: BorderRadius.circular(6)), child: Text(infoPaket[p.id] != null ? 'PAKET • Bisa:${infoPaket[p.id]!.bisaPaket}' : 'Stok:${p.stock.toInt()}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)))),
                   ]),
                   Expanded(child: Padding(padding: const EdgeInsets.all(8), child: Row(children: [
@@ -432,9 +442,11 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                     ])),
                     Container(width: 1, color: Colors.grey.shade300, margin: const EdgeInsets.symmetric(horizontal: 6)),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(infoPaket[p.id] != null ? 'HPP RESEP' : 'HPP', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                      Text(formatRupiah(infoPaket[p.id]?.hppResep ?? p.buyPrice), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.orange)),
-                      const SizedBox(height: 4),
+                      if (!widget.salesman) ...[
+                        Text(infoPaket[p.id] != null ? 'HPP RESEP' : 'HPP', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                        Text(formatRupiah(infoPaket[p.id]?.hppResep ?? p.buyPrice), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.orange)),
+                        const SizedBox(height: 4),
+                      ],
                       const Text('JUAL', style: TextStyle(fontSize: 11, color: Colors.grey)),
                       Text(formatRupiah(p.sellPriceGeneral > 0? p.sellPriceGeneral : p.sellPrice), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
                       const Divider(height: 6),
@@ -451,7 +463,8 @@ class _ProductPageState extends ConsumerState<ProductPage> {
       ),
       // [DRAFT-KILAT] tombol petir melayang di atas FAB katalog =
       // input cepat. Opsi & algoritma FAB lama tetap persis.
-      floatingActionButton: Stack(
+      // [KATALOG-SALESMAN] tanpa FAB untuk Salesman.
+      floatingActionButton: widget.salesman ? null : Stack(
         alignment: Alignment.bottomRight,
         clipBehavior: Clip.none,
         children: [
