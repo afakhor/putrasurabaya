@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../../core/database/local_database.dart';
+import '../../../core/security/paten_guard.dart';
 import '../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP di samping harga
 import '../../../core/database/daos/paket_rakit_dao.dart'; // [PAKET-RAKIT] info paket
 import 'widgets/sheet_bayar_kalender.dart'; // [BAYAR-KALENDER] metode DP
