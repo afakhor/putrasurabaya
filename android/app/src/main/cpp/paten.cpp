@@ -12,7 +12,6 @@
 
 namespace {
 
-// SHA-256 ringkas untuk HMAC penanda waktu. Tidak memakai library luar.
 struct Sha256 {
   uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
@@ -76,10 +75,10 @@ struct Sha256 {
     update(&pad, 1);
     uint8_t zero = 0;
     while (used != 56) update(&zero, 1);
-    // update() menaikkan total; panjang asli sudah disimpan di bits.
+
     uint8_t lenBytes[8];
     for (int i = 0; i < 8; i++) lenBytes[i] = uint8_t(bits >> (56 - i * 8));
-    // Tulis panjang langsung agar tidak ikut terhitung sebagai data.
+
     std::memcpy(block + used, lenBytes, 8);
     compress(block);
     std::array<uint8_t, 32> out{};
@@ -381,7 +380,7 @@ bool tulisState(const std::string& path, const std::string& cert,
   return std::rename(tmp.c_str(), path.c_str()) == 0;
 }
 
-}  // namespace
+}
 
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_example_iposapk_PatenNative_nativeCek(JNIEnv* env, jobject,
@@ -407,8 +406,7 @@ Java_com_example_iposapk_PatenNative_nativeCek(JNIEnv* env, jobject,
     } else if (adaDebugger()) {
       kode = 3;
     } else {
-      // State native dipisah per build. Legacy memakai berkas lama;
-      // build ber-ID memakai suffix hash ID dan HMAC terikat ID itu.
+
       std::string path = info.berkasDir + "/" + namaBerkas();
       if (!idLegacy(buildId)) {
         path += "." + hex(sha256(buildId)).substr(0, 16);

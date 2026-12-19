@@ -16,32 +16,11 @@ import 'features/auth/auth_provider.dart';
 import 'features/auth/rooms/superuser_shell.dart';
 import 'features/auth/rooms/salesman_shell.dart';
 
-// [PatenGate] Saklar pengaman trial offline. Tetap false sampai Wingchun
-// siap menjual versi trial; ubah di sini saja, semua cek mengikuti.
-// Standar kata kunci PatenGate: header trial persisten dari
-// MaterialApp.builder (sebelum/sesudah login, semua role/route),
-// countdown hidup berkala + resumed, dan halaman terkunci saat habis.
-// Teks halaman terkunci standar graftable PatenGate:
-// Judul: APLIKASI TERKUNCI KELANJUTANNYA HUBUNGI 👨‍💻BASKORO WINGCHUN OWNER BABE.INFO
-// Isi: Mohon Maaf Masa trial ${BATAS_JAM_TRIAL ~/ 24} HARI build ini habis.
-// Install ulang build yang sama tetap terkunci.
-//
-//        Aplikasi ini dibuat oleh Baskoro Wingchun Owner BABE.INFO
-// Cangkok PatenGate ke repo lain wajib membawa teks persis itu.
-// [PatenGate per build] ID build workflow disuntikkan lewat dart-define
-// WCUN_BUILD_ID; tiap build ulang mulai trial sendiri, build lama tetap
-// memakai penandanya sendiri sampai habis.
 const bool PATEN_AKTIF = true;
 const int BATAS_JAM_TRIAL = 120;
 
-// [PatenGate] Status cek awal/berkala dibaca header global. Null berarti
-// cek awal masih berjalan; header hanya menampilkan TRIAL dan belum
-// memanggil cek berkala supaya tidak balapan dengan migrasi penanda.
 final ValueNotifier<HasilPaten?> _statusPaten = ValueNotifier<HasilPaten?>(null);
 
-// [PatenGate] Format countdown header trial: >=24 jam hari+jam,
-// <24 jam jam+menit, <1 jam menit. Menit dibulatkan ke atas supaya
-// sisa di bawah semenit tidak tampil 0 menit sebelum benar-benar habis.
 String formatSisaTrialPaten(Duration sisa) {
   if (sisa <= Duration.zero) return '0 menit';
   final totalMenit = (sisa.inSeconds + 59) ~/ 60;
@@ -60,9 +39,6 @@ String formatSisaTrialPaten(Duration sisa) {
 
 enum TampilanPaten { sembunyi, banner, terkunci }
 
-// [PatenGate] Keputusan tampil header global. Saklar mati selalu
-// sembunyi; hasil belum ada (cek awal berjalan) tetap banner TRIAL;
-// hasil terkunci mengganti aplikasi dengan halaman terkunci.
 TampilanPaten keputusanTampilanPaten({
   required bool aktif,
   required HasilPaten? hasil,
@@ -100,9 +76,6 @@ class MyApp extends StatelessWidget {
       theme: initialTheme.themeData.copyWith(platform: TargetPlatform.android),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
-        // [PatenGate] Header global di atas Navigator: banner trial
-        // persisten sebelum/sesudah login dan semua route. Saat saklar
-        // false widget header tidak dipasang sama sekali.
         child: PATEN_AKTIF
             ? _PatenHeaderGlobal(
                 child: initialTheme.backgroundBuilder(child: child ?? const SizedBox()),
@@ -136,10 +109,6 @@ class _PatenGateState extends State<PatenGate> {
     }
   }
 
-  // [PENGAMAN-OFFLINE] Penanda baru tidak lagi memakai kunci AES yang
-  // tertulis utuh. Isinya payload waktu + HMAC native yang kuncinya
-  // diturunkan dari tanda tangan aplikasi. Fungsi lama di bawah hanya
-  // untuk membaca penanda versi lama sekali, lalu dimigrasi ke format baru.
   String _bukaPotongan(List<int> potongan) =>
       String.fromCharCodes(potongan.map((b) => b ^ 0x5a));
 
@@ -336,11 +305,6 @@ class _PatenGateState extends State<PatenGate> {
 }
 
 
-// [PatenGate] Header trial persisten standar kata kunci PatenGate.
-// Hanya dipasang bila PATEN_AKTIF true. Cek berkala maksimal tiap
-// 30 detik dan saat resumed, tidak tumpang tindih, dan tidak mulai
-// sebelum cek awal PatenGate selesai. Bila terkunci/trial habis,
-// Navigator/shell diganti halaman terkunci yang sama.
 class _PatenHeaderGlobal extends StatefulWidget {
   final Widget child;
   const _PatenHeaderGlobal({required this.child});
@@ -475,8 +439,6 @@ class AppEntry extends ConsumerWidget {
     if (sessionAsync.isLoading) return const Scaffold(backgroundColor: Colors.transparent, body: Center(child: CircularProgressIndicator()));
     final activeUser = currentUser ?? sessionAsync.value;
     if (activeUser == null) {
-      // [PatenGate] Banner trial ada di header global MaterialApp,
-      // bukan di cabang login, supaya tidak hilang sesudah login.
       return const Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(child: LoginMainPage()),

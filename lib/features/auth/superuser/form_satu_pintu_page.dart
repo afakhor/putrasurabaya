@@ -17,7 +17,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../../core/database/local_database.dart';
-import '../../../core/security/paten_guard.dart'; // [PENGAMAN-OFFLINE] cek tersebar
 import '../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP di samping harga
 import '../../../core/database/daos/paket_rakit_dao.dart'; // [PAKET-RAKIT] info paket
 import 'widgets/sheet_bayar_kalender.dart'; // [BAYAR-KALENDER] metode DP
@@ -131,8 +130,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     super.initState();
     _mode = _Mode.values[widget.modeAwal.clamp(0, 3)];
     _supplierBaru = widget.supplierBaruAwal;
-    // [PENGAMAN-OFFLINE] Cek tambahan saat Kasir Terpadu dibuka.
-    // Saat saklar false, helper langsung kembali tanpa native/dialog.
     if (patenAktif) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final boleh = await _patenBoleh(tampilkanDialog: true);
@@ -221,8 +218,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     return '${n.year}${dua(n.month)}${dua(n.day)}${dua(n.hour)}${dua(n.minute)}${dua(n.second)}${n.millisecond.toString().padLeft(3, '0')}';
   }
 
-  /// [PENGAMAN-OFFLINE] Cek native yang sama di titik tersebar.
-  /// False = saklar trial mati, perilaku persis seperti sebelumnya.
   Future<bool> _patenBoleh({bool tampilkanDialog = false}) async {
     if (!patenAktif) return true;
     final hasil = await PatenGuard.cek();

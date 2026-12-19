@@ -1,21 +1,11 @@
 import 'package:flutter/services.dart';
 
-// [PatenGate] Saklar masa coba offline ada di main.dart:
-//   const bool PATEN_AKTIF = false;
-//   const int BATAS_JAM_TRIAL = 48;
-// main() menyerahkan kedua nilai itu ke PatenGuard.atur() sebelum runApp,
-// jadi satu-satunya tempat mengubah saklar adalah main.dart.
 bool _patenAktif = false;
 int _batasJamTrial = 48;
 
 bool get patenAktif => _patenAktif;
 int get batasJamTrial => _batasJamTrial;
 
-// [PatenGate per build] Workflow menyuntikkan ID unik tiap build ulang
-// lewat --dart-define=WCUN_BUILD_ID=r<run>a<attempt>-<sha7>. Customer
-// tidak bisa memilihnya dari UI. Build lokal/manual tanpa ID memakai
-// identitas legacy tetap, jadi tidak mengulang trial setiap aplikasi
-// dibuka dan tetap membaca penanda global lama.
 const String idBuildPatenMentah =
     String.fromEnvironment('WCUN_BUILD_ID', defaultValue: 'legacy');
 const String idBuildPatenLegacy = 'legacy';
@@ -64,8 +54,7 @@ String payloadPenandaPaten({
 ({String buildId, int awalMillis, int terbesarMillis, String payload, String mac})?
     uraiPenandaPatenV3(String token) {
   final bagian = token.trim().split('.');
-  // ID build workflow memakai '-' sebagai pemisah sha, bukan '.', jadi
-  // format v3 selalu tepat lima bagian.
+
   if (bagian.length != 5 || bagian[0] != 'v3') return null;
   final buildId = normalisasiIdBuildPaten(bagian[1]);
   final awal = int.tryParse(bagian[2]);
@@ -147,9 +136,6 @@ KeputusanTrialPaten nilaiTrialPaten({
   );
 }
 
-/// Model murni buku penanda per build untuk menguji aturan PatenGate.
-/// Penyimpanan nyata tetap secure storage/prefs/Documents/native, tetapi
-/// semuanya memakai kunci per build dari helper di atas.
 class BukuTrialPerBuild {
   final Map<String, ({int awalMillis, int terbesarMillis})> _penanda = {};
   final Set<String> _rusak = {};
@@ -202,14 +188,9 @@ class HasilPaten {
   static const bebas = HasilPaten(terkunci: false);
 }
 
-/// Jembatan Dart ke pemeriksaan native offline.
-///
-/// Saat [patenAktif] false, semua fungsi langsung kembali tanpa menyentuh
-/// MethodChannel/native, jadi perilaku aplikasi persis seperti sebelumnya.
 class PatenGuard {
   static const _channel = MethodChannel('putra_sby/paten');
 
-  /// Dipanggil sekali dari main() dengan PATEN_AKTIF dan BATAS_JAM_TRIAL.
   static void atur({required bool aktif, required int batasJam}) {
     _patenAktif = aktif;
     _batasJamTrial = batasJam;
@@ -259,8 +240,6 @@ class PatenGuard {
     }
   }
 
-  /// HMAC native untuk penanda yang disimpan di secure storage/prefs/file.
-  /// Kuncinya diturunkan native dari tanda tangan aplikasi, bukan teks di Dart.
   static Future<String?> segel(String payload) async {
     if (!patenAktif) return null;
     try {

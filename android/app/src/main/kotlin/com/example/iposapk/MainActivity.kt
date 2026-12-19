@@ -4,8 +4,6 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-// [PENGAMAN-OFFLINE] Jembatan ke pemeriksaan native. Nama kelas/metode
-// dipertahankan di proguard-rules.pro karena JNI mencarinya berdasarkan nama.
 object PatenNative {
     init {
         System.loadLibrary("paten")
