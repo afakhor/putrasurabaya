@@ -5,6 +5,7 @@ import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/database/daos/payables_dao.dart';
 import '../widgets/sheet_bayar_kalender.dart';
 import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
+import '../widgets/termin_section.dart';
 
 class PayableDetailPage extends ConsumerStatefulWidget {
   final PayableData payable;
@@ -69,6 +70,15 @@ class _PayableDetailPageState extends ConsumerState<PayableDetailPage> {
           }),
           const SizedBox(height: 24),
           if (widget.payable.remainingAmount > 0) SizedBox(width: double.infinity, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700), icon: const Icon(Icons.payment, color: Colors.white), label: const Text('Bayar Hutang Ini', style: TextStyle(color: Colors.white)), onPressed: () => _bayarDialog(invNo))),
+          const SizedBox(height: 16),
+          TerminMacetSection(
+            refId: widget.payable.id,
+            tipe: 'payable',
+            sisa: widget.payable.remainingAmount,
+            dibayar: widget.payable.paidAmount,
+            macet: widget.payable.status == 'macet',
+            onMacet: (m) => db.payablesDao.tandaiMacet(widget.payable.id, m),
+          ),
           const SizedBox(height: 100),
         ],
       ),

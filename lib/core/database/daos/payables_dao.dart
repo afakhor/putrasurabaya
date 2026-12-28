@@ -46,7 +46,7 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
     await db.prosesPembelianPenyimpanan(dataPembelian: dataPembelian, itemPembelian: itemPembelian);
     return dataPembelian.id.value;
   }
-  Stream<List<PayableData>> watchActivePayables() => (select(payables)..where((tbl) => tbl.status.isNotIn([DebtStatus.paid, DebtStatus.lunas]))..orderBy([(tbl) => OrderingTerm.asc(tbl.dueDate)])).watch();
+  Stream<List<PayableData>> watchActivePayables() => (select(payables)..where((tbl) => tbl.status.isNotIn([DebtStatus.paid, DebtStatus.lunas, 'macet']))..orderBy([(tbl) => OrderingTerm.asc(tbl.dueDate)])).watch();
   Stream<List<PayableData>> watchUnpaidPayables() => watchActivePayables();
   Stream<List<PayableWithSupplier>> watchActivePayablesWithSupplier() {
     final q = select(payables).join([innerJoin(suppliers, suppliers.id.equalsExp(payables.supplierId))])
@@ -93,6 +93,16 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
       }
       return true;
     });
+  }
+  Future<void> tandaiMacet(String payableId, bool macet) async {
+    final item = await (select(payables)..where((t) => t.id.equals(payableId))).getSingleOrNull();
+    if (item == null) return;
+    await (update(payables)..where((t) => t.id.equals(payableId))).write(
+      PayablesCompanion(
+        status: Value(macet ? 'macet' : DebtStatus.tentukanStatus(item.remainingAmount, item.paidAmount)),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
   Stream<List<DebtPaymentData>> watchPaymentHistory(String payableId) =>
     (select(debtPayments)..where((tbl) => tbl.refId.equals(payableId) & tbl.type.equals('payable'))..orderBy([(tbl) => OrderingTerm.desc(tbl.paymentDate)])).watch();

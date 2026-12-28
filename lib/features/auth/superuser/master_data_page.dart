@@ -23,6 +23,8 @@ import 'receivables/receivables_list_page.dart';
 
 // [CERMIN-LABA] laporan satu halaman realtime + tutup buku final
 import 'reports/cermin_laba_page.dart';
+import 'buku_kas_page.dart';
+import 'backup_bskr_page.dart';
 
 class MasterDataPage extends StatelessWidget {
   const MasterDataPage({super.key});
@@ -75,6 +77,8 @@ class MasterDataPage extends StatelessWidget {
       {'title': 'Stok\nOpname', 'subtitle': 'Sesi Hitung Realtime', 'icon': Icons.rule_rounded, 'color': Colors.orange.shade800, 'type': 'page', 'page': const OpnameLengkapPage()},
       {'title': 'Pembelian', 'subtitle': 'PO & Masuk', 'icon': Icons.shopping_cart_checkout_rounded, 'color': Colors.purple.shade700, 'type': 'pembelian', 'page': null},
       {'title': 'LAPORAN &\nTUTUP BUKU', 'subtitle': 'Cermin Laba', 'icon': Icons.analytics_rounded, 'color': Colors.black87, 'type': 'laporan', 'page': const CerminLabaPage()},
+      {'title': 'BUKU KAS\nHARIAN', 'subtitle': 'Saldo Masuk Keluar', 'icon': Icons.account_balance_wallet_rounded, 'color': Colors.teal.shade700, 'type': 'page', 'page': const BukuKasPage()},
+      {'title': 'BACKUP\n.bskr', 'subtitle': 'Ekspor Impor Data', 'icon': Icons.save_rounded, 'color': Colors.indigo.shade700, 'type': 'page', 'page': const BackupBskrPage(app: 'putrasurabaya')},
     ];
 
     return Scaffold(

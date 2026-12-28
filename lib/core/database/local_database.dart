@@ -32,7 +32,7 @@ import 'daos/shift_dao.dart';
 import 'daos/expense_dao.dart';
 part 'local_database.g.dart';
 
-@DriftDatabase(tables: [Users, ShiftKasir, Categories, Products, ProductAssets, ProductUnits, ProductVariants, ProductBundleItems, Suppliers, StockMutations, Purchases, PurchaseItems, Transactions, TransactionItems, Customers, Payables, Receivables, DebtPayments, Expenses, AuditLogs, FraudAlerts, ClosingBooks, CategoryReportSnapshots, SalesOrders, SalesOrderItems, CustomerAssignmentHistories])
+@DriftDatabase(tables: [Users, ShiftKasir, Categories, Products, ProductAssets, ProductUnits, ProductVariants, ProductBundleItems, Suppliers, StockMutations, Purchases, PurchaseItems, Transactions, TransactionItems, Customers, Payables, Receivables, DebtPayments, Expenses, AuditLogs, FraudAlerts, ClosingBooks, CategoryReportSnapshots, SalesOrders, SalesOrderItems, CustomerAssignmentHistories, TerminJadwals, BukuKasManuals])
 class LocalDatabase extends _$LocalDatabase {
   LocalDatabase() : super(driftDatabase(name: 'putra_sby_db_v21'));
   late final UserDao userDao = UserDao(this);
@@ -52,7 +52,7 @@ class LocalDatabase extends _$LocalDatabase {
   late final ExpenseDao expenseDao = ExpenseDao(this);
   AuditLogDao get fraudAlertDao => auditLogDao;
   
-  @override int get schemaVersion => 32; // [PEMBAGIAN-CUSTOMER] 32: pembagian customer Owner-Sales
+  @override int get schemaVersion => 33; // [PEMBAGIAN-CUSTOMER] 32: pembagian customer Owner-Sales
   
   @override MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
@@ -92,6 +92,10 @@ class LocalDatabase extends _$LocalDatabase {
         await m.addColumn(customers, customers.approvedBy);
         await m.addColumn(customers, customers.approvedAt);
         await m.createTable(customerAssignmentHistories);
+      }
+      if(from < 33){
+        await m.createTable(terminJadwals);
+        await m.createTable(bukuKasManuals);
       }
       if(from >= 27 && from < 29){
         await m.addColumn(closingBooks, closingBooks.kasMasuk);

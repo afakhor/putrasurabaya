@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/sheet_bayar_kalender.dart';
+import '../widgets/termin_section.dart';
 
 // [PIUTANG] Detail piutang customer: info, terima bayaran, riwayat.
 // Menyamai detail hutang supplier. Bayar tunai penuh = lunas.
@@ -112,6 +113,15 @@ class ReceivableDetailPage extends ConsumerWidget {
               child: ListTile(
                   leading: Icon(Icons.check_circle, color: Colors.green),
                   title: Text('Lunas'))),
+        const SizedBox(height: 10),
+        TerminMacetSection(
+          refId: receivable.id,
+          tipe: 'receivable',
+          sisa: receivable.remainingAmount,
+          dibayar: receivable.paidAmount,
+          macet: receivable.status == 'macet',
+          onMacet: (m) => db.receivablesDao.tandaiMacet(receivable.id, m),
+        ),
         const SizedBox(height: 10),
         Card(
           child: Padding(

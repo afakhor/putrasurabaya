@@ -5,6 +5,7 @@ import 'package:ud_putra_kasir/core/database/daos/receivables_dao.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/filter_cari_tanggal.dart';
 import '../widgets/cermin_arus.dart';
+import '../widgets/termin_section.dart';
 import '../widgets/sheet_bayar_kalender.dart';
 import '../widgets/daftar_faktur_arus.dart';
 import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
@@ -47,7 +48,7 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
           }
           final semua = snap.data!;
           final belum = semua
-              .where((e) => e.receivable.remainingAmount > 0)
+              .where((e) => e.receivable.remainingAmount > 0 && e.receivable.status != 'macet')
               .toList();
           final totalSisa = belum.fold<double>(
               0, (a, e) => a + e.receivable.remainingAmount);
@@ -135,6 +136,7 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
               return r.remainingAmount > 0 && _telat(r) > 0;
             }
             if (_filter == 'Lunas') return r.remainingAmount <= 0;
+            if (_filter == 'Macet') return r.status == 'macet';
             return true;
           }).toList()
             ..sort((a, b) {
@@ -146,9 +148,10 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
             });
           return ListView(children: [
             DonutAging(aging: aging, total: totalSisa, jumlahBelum: belum.length),
-            KalenderPanas(
+            KalenderTermin(
+              tipe: 'receivable',
               judul: 'Kalender Tagih — bulan ini',
-              perTanggal: perTanggal,
+              perTanggalDasar: perTanggal,
               tanggalTerpilih: _tanggalBayar,
               // [CERMIN-ARUS] Tap tanggal membuka SEMUA faktur di bawah
               // (chip status), tanggal jadi konteks tanggal bayar.
@@ -179,7 +182,7 @@ class _ReceivablesListPageState extends ConsumerState<ReceivablesListPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Wrap(spacing: 6, children: [
-                for (final f in const ['Semua', 'Belum JT', 'Telat', 'Lunas'])
+                for (final f in const ['Semua', 'Belum JT', 'Telat', 'Lunas', 'Macet'])
                   ChoiceChip(
                     label: Text(f),
                     selected: _filter == f,

@@ -29,6 +29,7 @@ dependencies:
   uuid: ^4.0.0
   screenshot: ^3.0.0      # Untuk capture widget
   qr_flutter: ^4.1.0      # Untuk membuat QR Code
+  file_picker: ^8.1.2
   share_plus: ^10.0.0     # Untuk mengirim file ke WhatsApp
   shared_preferences: ^2.2.2
   google_fonts: ^6.1.0

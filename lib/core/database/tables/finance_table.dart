@@ -75,3 +75,25 @@ class Expenses extends Table {
   TextColumn get userId => text().nullable()(); // FIX
   @override Set<Column> get primaryKey => {id};
 }
+
+
+@DataClassName('TerminJadwalData')
+class TerminJadwals extends Table {
+  TextColumn get id => text()();
+  TextColumn get refId => text()();
+  TextColumn get tipe => text()();
+  IntColumn get urutan => integer()();
+  DateTimeColumn get tanggal => dateTime()();
+  RealColumn get nominal => real()();
+  @override Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('BukuKasManualData')
+class BukuKasManuals extends Table {
+  TextColumn get id => text()();
+  DateTimeColumn get tanggal => dateTime()();
+  TextColumn get arah => text()();
+  TextColumn get judul => text()();
+  RealColumn get nominal => real()();
+  @override Set<Column> get primaryKey => {id};
+}

@@ -23,7 +23,7 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
     (select(receivables)..where((t)=> t.createdAt.isBetweenValues(start, end))).get();
 
   Stream<List<ReceivableWithCustomer>> watchActiveReceivables() {
-    final query = select(receivables).join([leftOuterJoin(customers, customers.id.equalsExp(receivables.customerId))])..where(receivables.status.isNotIn([DebtStatus.paid, DebtStatus.lunas]))..orderBy([OrderingTerm.asc(receivables.dueDate)]);
+    final query = select(receivables).join([leftOuterJoin(customers, customers.id.equalsExp(receivables.customerId))])..where(receivables.status.isNotIn([DebtStatus.paid, DebtStatus.lunas, 'macet']))..orderBy([OrderingTerm.asc(receivables.dueDate)]);
     return query.watch().map((rows) => rows.map((row) => ReceivableWithCustomer(receivable: row.readTable(receivables), customer: row.readTableOrNull(customers))).toList());
   }
   // [SATU-HALAMAN] Semua piutang, lunas maupun belum, untuk review grade.
@@ -34,13 +34,13 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
   Stream<List<ReceivableWithCustomer>> searchReceivables(String queryText) {
     if (queryText.trim().isEmpty) return watchActiveReceivables();
     final cleanQuery = '%${queryText.trim().toLowerCase()}%';
-    final query = select(receivables).join([leftOuterJoin(customers, customers.id.equalsExp(receivables.customerId))])..where(receivables.status.isNotIn([DebtStatus.paid, DebtStatus.lunas]) & (customers.name.lower().like(cleanQuery) | receivables.transactionId.lower().like(cleanQuery) | receivables.invoiceNo.lower().like(cleanQuery)))..orderBy([OrderingTerm.asc(receivables.dueDate)]);
+    final query = select(receivables).join([leftOuterJoin(customers, customers.id.equalsExp(receivables.customerId))])..where(receivables.status.isNotIn([DebtStatus.paid, DebtStatus.lunas, 'macet']) & (customers.name.lower().like(cleanQuery) | receivables.transactionId.lower().like(cleanQuery) | receivables.invoiceNo.lower().like(cleanQuery)))..orderBy([OrderingTerm.asc(receivables.dueDate)]);
     return query.watch().map((rows) => rows.map((row) => ReceivableWithCustomer(receivable: row.readTable(receivables), customer: row.readTableOrNull(customers))).toList());
   }
   Stream<List<ReceivableData>> watchReceivablesByCustomer(String customerId) => (select(receivables)..where((tbl) => tbl.customerId.equals(customerId))..orderBy([(tbl) => OrderingTerm(expression: tbl.dueDate, mode: OrderingMode.desc)])).watch();
   Stream<List<ReceivableWithCustomer>> watchOverdueReceivables({DateTime? dateLimit}) {
     final limit = dateLimit ?? DateTime.now();
-    final query = select(receivables).join([leftOuterJoin(customers, customers.id.equalsExp(receivables.customerId))])..where(receivables.dueDate.isSmallerOrEqualValue(limit) & receivables.status.isNotIn([DebtStatus.paid, DebtStatus.lunas]))..orderBy([OrderingTerm.asc(receivables.dueDate)]);
+    final query = select(receivables).join([leftOuterJoin(customers, customers.id.equalsExp(receivables.customerId))])..where(receivables.dueDate.isSmallerOrEqualValue(limit) & receivables.status.isNotIn([DebtStatus.paid, DebtStatus.lunas, 'macet']))..orderBy([OrderingTerm.asc(receivables.dueDate)]);
     return query.watch().map((rows) => rows.map((row) => ReceivableWithCustomer(receivable: row.readTable(receivables), customer: row.readTableOrNull(customers))).toList());
   }
   Future<double> getTotalActiveReceivableAmount() async {
@@ -122,6 +122,16 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
       await into(debtPayments).insert(DebtPaymentsCompanion.insert(id: 'PAY-AR-${now.microsecondsSinceEpoch}', refId: Value(receivableId), type: Value('receivable'), userId: Value(userId), amount: Value(actualBayar), paymentMethod: Value(paymentMethod), proofImage: Value(proofImage), notes: Value(notes??(newStatus==DebtStatus.paid||newStatus==DebtStatus.lunas?'Pelunasan':'Angsuran')), isSynced: const Value(false), paymentDate: Value(tanggalBayar)));
       return true;
     });
+  }
+  Future<void> tandaiMacet(String receivableId, bool macet) async {
+    final item = await (select(receivables)..where((t) => t.id.equals(receivableId))).getSingleOrNull();
+    if (item == null) return;
+    await (update(receivables)..where((t) => t.id.equals(receivableId))).write(
+      ReceivablesCompanion(
+        status: Value(macet ? 'macet' : DebtStatus.tentukanStatus(item.remainingAmount, item.paidAmount)),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
   Future<List<DebtPaymentData>> getPaymentHistory(String receivableId){
     return (select(debtPayments)..where((tbl)=>tbl.refId.equals(receivableId)&tbl.type.equals('receivable'))..orderBy([(tbl)=>OrderingTerm(expression: tbl.paymentDate, mode: OrderingMode.desc)])).get();

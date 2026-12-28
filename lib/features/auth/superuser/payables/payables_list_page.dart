@@ -5,6 +5,7 @@ import 'package:ud_putra_kasir/core/database/daos/payables_dao.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import '../widgets/filter_cari_tanggal.dart';
 import '../widgets/cermin_arus.dart';
+import '../widgets/termin_section.dart';
 import '../widgets/sheet_bayar_kalender.dart';
 import '../widgets/daftar_faktur_arus.dart';
 import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
@@ -44,7 +45,7 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
           }
           final semua = snap.data!;
           final belum =
-              semua.where((p) => p.remainingAmount > 0).toList();
+              semua.where((p) => p.remainingAmount > 0 && p.status != 'macet').toList();
           final totalSisa =
               belum.fold<double>(0, (a, p) => a + p.remainingAmount);
           final aging = <String, double>{
@@ -111,6 +112,7 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
               return p.remainingAmount > 0 && p.daysOverdue > 0;
             }
             if (_filter == 'Lunas') return p.remainingAmount <= 0;
+            if (_filter == 'Macet') return p.status == 'macet';
             return true;
           }).toList()
             ..sort((a, b) {
@@ -136,9 +138,10 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
                 return GrafikArusKas(masuk30: masuk30, keluar30: keluar30);
               },
             ),
-            KalenderPanas(
+            KalenderTermin(
+              tipe: 'payable',
               judul: 'Kalender Bayar — bulan ini',
-              perTanggal: perTanggal,
+              perTanggalDasar: perTanggal,
               tanggalTerpilih: _tanggalBayar,
               // [CERMIN-ARUS] Tap tanggal membuka SEMUA faktur di bawah
               // (chip status), tanggal jadi konteks tanggal bayar.
@@ -170,7 +173,7 @@ class _PayablesListPageState extends ConsumerState<PayablesListPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Wrap(spacing: 6, children: [
-                for (final f in const ['Semua', 'Belum JT', 'Telat', 'Lunas'])
+                for (final f in const ['Semua', 'Belum JT', 'Telat', 'Lunas', 'Macet'])
                   ChoiceChip(
                     label: Text(f),
                     selected: _filter == f,
