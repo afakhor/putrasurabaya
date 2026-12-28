@@ -215,7 +215,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
           if (c != null) nama = c.name;
         }
         hasil.add((nama,
-            '${it.productName} x${it.quantity} • ${formatRupiah(it.subtotal)} • ${trx.invoiceNo}',
+            '${it.productName} x${it.quantity} @ ${formatRupiah(it.appliedTierPrice)} = ${formatRupiah(it.subtotal)} • ${trx.invoiceNo}',
             trx.date));
       }
     } else if (_mode == 'Supplier') {
@@ -234,7 +234,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             .getSingleOrNull();
         final prod = await db.productDao.getProductById(it.productId);
         hasil.add((sup?.name ?? '-',
-            '${prod?.name ?? it.productId} x${it.quantity} • ${formatRupiah(it.subtotal)} • ${pur.invoiceNo}',
+            '${prod?.name ?? it.productId} x${it.quantity} @ ${formatRupiah(it.buyPrice)} = ${formatRupiah(it.subtotal)} • ${pur.invoiceNo}',
             pur.date));
       }
     } else if (_mode == 'Mutasi') {
