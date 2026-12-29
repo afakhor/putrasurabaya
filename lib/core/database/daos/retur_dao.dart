@@ -202,6 +202,7 @@ class ReturDao extends DatabaseAccessor<LocalDatabase> with _$ReturDaoMixin {
         date: Value(now),
         notes: Value((notes ?? '').trim().isEmpty ? null : notes!.trim()),
       ));
+      await db.auditLogDao.catat(userId: 'owner-01', aksi: 'RETUR', judul: 'Retur $jenis qty $qty', deskripsi: ringkas.join(', '), referensi: ref, fraud: harga != null && harga > 0, nilai: (harga ?? 0) * qty);
       return '${ringkas.join(', ')} tersimpan';
     });
   }

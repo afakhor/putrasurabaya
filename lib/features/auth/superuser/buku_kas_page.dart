@@ -124,6 +124,7 @@ class _BukuKasPageState extends ConsumerState<BukuKasPage> {
             nominal: nominal,
           ),
         );
+    await db.auditLogDao.catat(userId: 'owner-01', aksi: 'KAS_MANUAL', judul: 'Kas manual $arah $nominal', deskripsi: judulCtrl.text.trim(), fraud: true, nilai: nominal);
     if (mounted) setState(() {});
   }
 

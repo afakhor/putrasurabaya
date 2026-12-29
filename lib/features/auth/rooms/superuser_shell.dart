@@ -79,7 +79,7 @@ class _SuperuserShellState extends ConsumerState<SuperuserShell> {
         margin: const EdgeInsets.all(12),
         child: ClipRRect(borderRadius: BorderRadius.circular(24), child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15), child: Container(
           decoration: BoxDecoration(color: surfaceColor.withOpacity(isDark ? 0.70 : 0.82), borderRadius: BorderRadius.circular(24)),
-          child: NavigationBar(backgroundColor: Colors.transparent, elevation: 0, height: 65, selectedIndex: _index, onDestinationSelected: (i)=> setState(()=> _index=i), destinations: const [
+          child: NavigationBar(backgroundColor: Colors.transparent, elevation: 0, height: 68, indicatorColor: const Color(0xFF00A65A).withOpacity(0.18), labelTextStyle: WidgetStateProperty.all(const TextStyle(fontFamily: 'Poppins', fontSize: 11, fontWeight: FontWeight.w700)), selectedIndex: _index, onDestinationSelected: (i)=> setState(()=> _index=i), destinations: const [
             NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: 'Dashboard'),
             NavigationDestination(icon: Icon(Icons.people_outline_rounded), selectedIcon: Icon(Icons.people_rounded), label: 'Akses'),
             NavigationDestination(icon: Icon(Icons.security_outlined), selectedIcon: Icon(Icons.security_rounded), label: 'Audit'),

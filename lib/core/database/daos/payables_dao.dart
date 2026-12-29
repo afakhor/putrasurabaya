@@ -103,6 +103,7 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
         updatedAt: Value(DateTime.now()),
       ),
     );
+    await db.auditLogDao.catat(userId: 'owner-01', aksi: macet ? 'HUTANG_MACET' : 'HUTANG_MACET_BATAL', judul: macet ? 'Hutang ditandai macet' : 'Macet hutang dibatalkan', deskripsi: '${item.purchaseId ?? payableId} sisa ${item.remainingAmount}', referensi: payableId, fraud: macet, nilai: item.remainingAmount);
   }
   Stream<List<DebtPaymentData>> watchPaymentHistory(String payableId) =>
     (select(debtPayments)..where((tbl) => tbl.refId.equals(payableId) & tbl.type.equals('payable'))..orderBy([(tbl) => OrderingTerm.desc(tbl.paymentDate)])).watch();

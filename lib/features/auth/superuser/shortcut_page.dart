@@ -31,11 +31,9 @@ class _ShortcutPageState extends ConsumerState<ShortcutPage> {
   final Set<int> _terbuka = {1};
 
   void _toggle(int no) => setState(() {
-        if (_terbuka.contains(no)) {
-          _terbuka.remove(no);
-        } else {
-          _terbuka.add(no);
-        }
+        _terbuka
+          ..clear()
+          ..add(no);
       });
 
   @override Widget build(BuildContext context) {

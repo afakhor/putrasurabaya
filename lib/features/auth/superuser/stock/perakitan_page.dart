@@ -390,6 +390,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
       // Resep disimpan + HPP baris paket disinkronkan ke HPP resep.
       await _db.paketRakitDao
           .simpanResep(id, [for (final b in _bahan) (b.produk.id, _qty(b.qtyC))]);
+      await _db.auditLogDao.catat(userId: 'owner-01', aksi: 'BEP_PAKET', judul: 'Paket $nama BEP -$kurang%', deskripsi: 'Harga umum $umum', referensi: id);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);

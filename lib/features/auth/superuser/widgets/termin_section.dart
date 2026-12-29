@@ -84,6 +84,7 @@ class _TerminMacetSectionState extends ConsumerState<TerminMacetSection> {
             );
       }
     });
+    await db.auditLogDao.catat(userId: 'owner-01', aksi: 'TERMIN', judul: 'Jadwal termin $jumlah x', deskripsi: '${widget.tipe} ${widget.refId} sisa ${widget.sisa}', referensi: widget.refId, fraud: true, nilai: widget.sisa);
     if (mounted) setState(() {});
   }
 

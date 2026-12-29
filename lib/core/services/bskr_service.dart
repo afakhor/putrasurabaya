@@ -83,6 +83,7 @@ class BskrService {
           await db.customSelect('SELECT * FROM "$nama"').get();
       tabel[nama] = rows.map((r) => r.data).toList();
     }
+    await db.auditLogDao.catat(userId: 'owner-01', aksi: 'BSKR_EKSPOR', judul: 'Ekspor .bskr', deskripsi: '${tabel.length} tabel');
     return jsonEncode(bskrBungkus(app: app, tabel: tabel));
   }
 
@@ -115,5 +116,6 @@ class BskrService {
         }
       }
     });
+    await db.auditLogDao.catat(userId: 'owner-01', aksi: 'BSKR_IMPOR', judul: 'Impor .bskr menimpa data', deskripsi: '${tabel.length} tabel', fraud: true);
   }
 }

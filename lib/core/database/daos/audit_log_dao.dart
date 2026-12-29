@@ -152,6 +152,25 @@ class AuditLogDao extends DatabaseAccessor<LocalDatabase> with _$AuditLogDaoMixi
     await q.write(FraudAlertsCompanion(isResolved: const Value(true), resolvedBy: Value(ownerUserId), isRead: const Value(true)));
   }
 
+
+  Future<void> catat({required String userId, String userRole='owner', required String aksi, required String judul, String deskripsi='', String? referensi, bool fraud=false, double nilai=0}) async {
+    final logId = DateTime.now().microsecondsSinceEpoch.toString();
+    await into(auditLogs).insert(AuditLogsCompanion.insert(id: logId, userId: userId, userRole: Value(userRole), actionType: aksi, referenceId: Value(referensi), recordId: Value(referensi), description: Value(deskripsi.isEmpty ? judul : deskripsi)));
+    if (fraud) {
+      await into(fraudAlerts).insert(FraudAlertsCompanion.insert(id: 'ALT-$logId', userId: userId, alertType: aksi, title: Value(judul), description: Value(deskripsi), detailAnalysis: Value(deskripsi), fraudCategory: Value(aksi), severity: const Value('kuning'), auditLogId: Value(logId), referenceId: Value(referensi), lossAmount: Value(nilai)));
+    }
+  }
+
+  Future<void> putuskanAman(FraudAlertData a, String ownerId) async {
+    await resolveAlert(a.id, ownerId);
+    await catat(userId: ownerId, aksi: 'FRAUD_AMAN', judul: 'Aman: ${a.title}', deskripsi: 'Owner menyatakan aman ${DateTime.now()}', referensi: a.referenceId ?? a.id);
+  }
+
+  Future<void> putuskanPeringatan(FraudAlertData a, String ownerId) async {
+    await (update(fraudAlerts)..where((t) => t.id.equals(a.id))).write(FraudAlertsCompanion(isRead: const Value(true), severity: const Value('merah'), resolvedBy: Value('PERINGATAN:$ownerId')));
+    await catat(userId: ownerId, aksi: 'FRAUD_PERINGATAN', judul: 'Log fraud: ${a.title}', deskripsi: 'Owner menyimpan sebagai log fraud ${DateTime.now()}', referensi: a.referenceId ?? a.id);
+  }
+
   // TAMBAHAN RECEIVABLES.md VI
   Stream<List<FraudAlertData>> watchSalesmanBiangNgendap() {
     var q = select(fraudAlerts);

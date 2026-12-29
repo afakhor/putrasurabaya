@@ -75,7 +75,7 @@ class AuditFraudPage extends ConsumerWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, color: color, size: 17),
         const SizedBox(height: 5),
-        Text(nilai, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: color, fontFamily: 'Poppins')),
+        Text(nilai, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22, color: color, fontFamily: 'Poppins')),
         Text(label, style: const TextStyle(fontSize: 8, color: Colors.grey, fontFamily: 'Poppins'), maxLines: 1, overflow: TextOverflow.ellipsis),
       ]),
     );
@@ -104,12 +104,15 @@ class FraudListView extends ConsumerWidget {
                     CircleAvatar(backgroundColor: (f.severity)=='merah'? Colors.red : Colors.orange, radius: 14, child: const Icon(Icons.warning, size:14, color: Colors.white)),
                     const SizedBox(width:8),
                     Expanded(child: Text(f.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize:12))),
-                    Chip(label: Text('${list.length} Active', style: const TextStyle(fontSize:9))),
+                    Chip(label: Text((f.resolvedBy ?? '').startsWith('PERINGATAN') ? 'LOG FRAUD' : 'AKTIF', style: const TextStyle(fontSize:9, fontWeight: FontWeight.bold))),
                   ]),
                   const SizedBox(height:4),
                   Text(f.detailAnalysis??'', style: const TextStyle(fontSize:11)),
                   Text('User: ${f.userId}', style: const TextStyle(fontSize:9, color: Colors.grey)),
-                  Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () async { await ref.read(localDatabaseProvider).auditLogDao.resolveAlert(f.id, 'owner-01'); }, child: const Text('Resolve'))),
+                  if (!(f.resolvedBy ?? '').startsWith('PERINGATAN')) Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    IconButton(tooltip: 'Aman', icon: const Icon(Icons.verified_user_rounded, color: Colors.green), onPressed: () async { await ref.read(localDatabaseProvider).auditLogDao.putuskanAman(f, 'owner-01'); }),
+                    IconButton(tooltip: 'Peringatan', icon: const Icon(Icons.warning_amber_rounded, color: Colors.red), onPressed: () async { await ref.read(localDatabaseProvider).auditLogDao.putuskanPeringatan(f, 'owner-01'); }),
+                  ]),
                 ]),
               ),
             );

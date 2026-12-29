@@ -52,7 +52,7 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
     // hasil stok negatif, tanpa pengecualian allowMinusStock lama.
     // Pintu masuk selalu boleh: kulak/retur toko/void/koreksi opname
     // stok minus lama menuju 0 tidak pernah ditolak di sini.
-    if(qty < 0 && sesudah < -1e-9) throw Exception('Stok ${prod.name} tidak cukup: sisa ${_teksQty(sebelum)} ${prod.unit}, keluar ${_teksQty(-qty)} ${prod.unit}');
+    if(qty < 0 && sesudah < -1e-9) { await db.auditLogDao.catat(userId: userId, aksi: 'STOK_MINUS_DITOLAK', judul: 'Stok minus ditolak: ${prod.name}', deskripsi: 'Sisa ${_teksQty(sebelum)} ${prod.unit}, keluar ${_teksQty(-qty)} ${prod.unit}, ref $refNo', referensi: refNo, fraud: true); throw Exception('Stok ${prod.name} tidak cukup: sisa ${_teksQty(sebelum)} ${prod.unit}, keluar ${_teksQty(-qty)} ${prod.unit}'); }
     double hppBaru = hppLama;
     if(qty>0 && hargaBeliMasuk>0){ hppBaru = sebelum <=0 ? hargaBeliMasuk : ((sebelum*hppLama)+(qty*hargaBeliMasuk))/sesudah; }
 

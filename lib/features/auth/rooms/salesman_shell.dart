@@ -501,6 +501,7 @@ class _CustomerSalesmanPage extends ConsumerWidget {
       statusPersetujuan: kPersetujuanMenunggu,
       requestedBySalesId: user.id,
     );
+    await db.auditLogDao.catat(userId: user.id, userRole: 'salesman', aksi: 'AJUKAN_CUSTOMER', judul: 'Salesman ajukan customer ${namaC.text.trim()}', deskripsi: 'Menunggu Owner', fraud: true);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Pengajuan terkirim · Menunggu Owner')));

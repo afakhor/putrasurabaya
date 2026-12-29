@@ -120,6 +120,7 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
         }
       }
       await into(debtPayments).insert(DebtPaymentsCompanion.insert(id: 'PAY-AR-${now.microsecondsSinceEpoch}', refId: Value(receivableId), type: Value('receivable'), userId: Value(userId), amount: Value(actualBayar), paymentMethod: Value(paymentMethod), proofImage: Value(proofImage), notes: Value(notes??(newStatus==DebtStatus.paid||newStatus==DebtStatus.lunas?'Pelunasan':'Angsuran')), isSynced: const Value(false), paymentDate: Value(tanggalBayar)));
+      await db.auditLogDao.catat(userId: userId, aksi: 'BAYAR_PIUTANG', judul: 'Bayar piutang $actualBayar', deskripsi: '${item.invoiceNo ?? receivableId} via $paymentMethod sisa $actualNewRemaining', referensi: receivableId);
       return true;
     });
   }
@@ -132,6 +133,7 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
         updatedAt: Value(DateTime.now()),
       ),
     );
+    await db.auditLogDao.catat(userId: 'owner-01', aksi: macet ? 'PIUTANG_MACET' : 'PIUTANG_MACET_BATAL', judul: macet ? 'Piutang ditandai macet' : 'Macet piutang dibatalkan', deskripsi: '${item.invoiceNo ?? receivableId} sisa ${item.remainingAmount}', referensi: receivableId, fraud: macet, nilai: item.remainingAmount);
   }
   Future<List<DebtPaymentData>> getPaymentHistory(String receivableId){
     return (select(debtPayments)..where((tbl)=>tbl.refId.equals(receivableId)&tbl.type.equals('receivable'))..orderBy([(tbl)=>OrderingTerm(expression: tbl.paymentDate, mode: OrderingMode.desc)])).get();
