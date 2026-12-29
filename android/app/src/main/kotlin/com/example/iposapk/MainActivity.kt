@@ -12,8 +12,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import java.io.File
 
 object PatenNative {
@@ -51,7 +49,7 @@ class MainActivity : FlutterActivity() {
 
     private fun izinMediaDiberikan(): Boolean =
         Build.VERSION.SDK_INT < 23 ||
-            ContextCompat.checkSelfPermission(this, izinMediaNama()) ==
+            checkSelfPermission(izinMediaNama()) ==
                 PackageManager.PERMISSION_GRANTED
 
     override fun onRequestPermissionsResult(
@@ -163,8 +161,8 @@ class MainActivity : FlutterActivity() {
                                 getSharedPreferences("paten_izin", MODE_PRIVATE)
                                     .edit().putBoolean("pernah_minta", true).apply()
                                 hasilIzinMedia = result
-                                ActivityCompat.requestPermissions(
-                                    this, arrayOf(izinMediaNama()), 4711
+                                requestPermissions(
+                                    arrayOf(izinMediaNama()), 4711
                                 )
                             }
                         }
@@ -173,8 +171,8 @@ class MainActivity : FlutterActivity() {
                                 .getBoolean("pernah_minta", false)
                             result.success(
                                 pernah && !izinMediaDiberikan() &&
-                                    !ActivityCompat.shouldShowRequestPermissionRationale(
-                                        this, izinMediaNama()
+                                    !shouldShowRequestPermissionRationale(
+                                        izinMediaNama()
                                     )
                             )
                         }
