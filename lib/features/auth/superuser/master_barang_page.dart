@@ -172,9 +172,9 @@ class _MasterFinalState extends ConsumerState<MasterBarangPageFinal> {
                             const Text('JUAL', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey)),
                             Text(formatRupiah(p.sellPriceGeneral>0? p.sellPriceGeneral : p.sellPrice), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)), // 18px
                             const Divider(height: 6),
-                            Text('T1: ${formatRupiah(p.sellPriceTier1)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                            Text('T2: ${formatRupiah(p.sellPriceTier2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                            Text('T3: ${formatRupiah(p.sellPriceTier3)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.purple)), // 20px
+                            Text('TB Level 2: ${formatRupiah(p.sellPriceTier1)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                            Text('TB Level 1: ${formatRupiah(p.sellPriceTier2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                            Text('TB Top Level: ${formatRupiah(p.sellPriceTier3)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.purple)), // 20px
                           ])),
                         ]))),
                       ]),

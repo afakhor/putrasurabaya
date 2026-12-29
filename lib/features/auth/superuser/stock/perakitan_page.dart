@@ -130,6 +130,10 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
   final _t1C = TextEditingController();
   final _t2C = TextEditingController();
   final _t3C = TextEditingController();
+  // [BEP-PAKET] x pada BEP = HPP resep x (110 - x)%, 0..10.
+  final _kurangC = TextEditingController(text: '5');
+  // Harga yang diketik manual tidak ditimpa saran otomatis.
+  final Set<TextEditingController> _hargaManual = {};
   final List<_BarisBahan> _bahan = [];
   Set<String> _idPaketLain = const {};
   List<ProductData> _semuaProduk = const [];
@@ -151,6 +155,13 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
       _t1C.text = teksRupiahInput(e.sellPriceTier1);
       _t2C.text = teksRupiahInput(e.sellPriceTier2);
       _t3C.text = teksRupiahInput(e.sellPriceTier3);
+      _kurangC.text = e.bepPaketMinusPersen == e.bepPaketMinusPersen.roundToDouble()
+          ? e.bepPaketMinusPersen.toInt().toString()
+          : e.bepPaketMinusPersen.toString().replaceAll('.', ',');
+      // Harga tersimpan = manual, tidak ditimpa saran.
+      for (final c in [_umumC, _t1C, _t2C, _t3C]) {
+        if (c.text.isNotEmpty) _hargaManual.add(c);
+      }
     } else {
       _kodeC.text = 'PKT-';
     }
@@ -168,6 +179,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
       }
     }
     if (!mounted) return;
+    _terapkanSaran();
     setState(() {
       _semuaProduk = semua.where((p) => p.statusActive == 'aktif').toList();
       _idPaketLain = idPaket;
@@ -177,7 +189,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
 
   @override
   void dispose() {
-    for (final c in [_namaC, _kodeC, _kategoriC, _umumC, _t1C, _t2C, _t3C]) {
+    for (final c in [_namaC, _kodeC, _kategoriC, _umumC, _t1C, _t2C, _t3C, _kurangC]) {
       c.dispose();
     }
     for (final b in _bahan) {
@@ -206,24 +218,66 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
             qtyPerPaket: _qty(b.qtyC),
             hppMa: b.produk.buyPrice,
             stok: b.produk.stock,
-            bolehMinus: b.produk.allowMinusStock,
+            minStock: b.produk.minStock,
+            hargaJualSatuan: b.produk.sellPriceGeneral > 0
+                ? b.produk.sellPriceGeneral
+                : b.produk.sellPrice,
           ),
       ];
 
-  Widget _fieldUang(TextEditingController c, String label) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: TextField(
-          controller: c,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [RupiahInputFormatter()],
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-              labelText: label,
-              prefixText: 'Rp ',
-              border: const OutlineInputBorder(),
-              isDense: true),
-        ),
-      );
+  double get _kurangPersen =>
+      double.tryParse(_kurangC.text.trim().replaceAll(',', '.')) ?? 5;
+
+  double get _bepKini => bepPaket(hppResepPaket(_bahanPaket), _kurangPersen);
+
+  /// [BEP-PAKET] Isi saran harga ke kolom yang belum diketik manual.
+  /// Dipanggil tiap resep atau -?% berubah; harga manual utuh.
+  void _terapkanSaran() {
+    final bahan = _bahanPaket;
+    final saran = hitungSaranHargaPaket(
+      hppResep: hppResepPaket(bahan),
+      kurangPersen: _kurangPersen,
+      totalSatuan: totalSatuanPaket(bahan),
+    );
+    if (saran == null) return;
+    void isi(TextEditingController c, double v) {
+      if (!_hargaManual.contains(c)) c.text = teksRupiahInput(v);
+    }
+
+    isi(_umumC, saran.normal);
+    isi(_t1C, saran.tier1);
+    isi(_t2C, saran.tier2);
+    isi(_t3C, saran.tier3);
+  }
+
+  Widget _fieldUang(TextEditingController c, String label) {
+    final nilai = parseRupiah(c.text);
+    final bawahBep = _bepKini > 0 && nilai > 0 && nilai < _bepKini;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: c,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [RupiahInputFormatter()],
+        onChanged: (v) => setState(() {
+          if (v.trim().isEmpty) {
+            _hargaManual.remove(c);
+          } else {
+            _hargaManual.add(c);
+          }
+        }),
+        style: bawahBep
+            ? TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.bold)
+            : null,
+        decoration: InputDecoration(
+            labelText: label,
+            prefixText: 'Rp ',
+            border: const OutlineInputBorder(),
+            isDense: true,
+            errorText: bawahBep ? 'di bawah BEP' : null),
+      ),
+    );
+  }
 
   Widget _fieldTeks(TextEditingController c, String label, {String? hint}) =>
       Padding(
@@ -253,6 +307,35 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
         _pesan('Qty ${b.produk.name} per paket harus lebih dari 0',
             error: true);
         return;
+      }
+    }
+    final kurang = _kurangPersen;
+    if (kurang < 0 || kurang > 10) {
+      _pesan('BEP -?% harus 0 sampai 10', error: true);
+      return;
+    }
+    // [BEP-PAKET] Harga paket tidak boleh di bawah BEP paket.
+    final bep = _bepKini;
+    if (bep > 0) {
+      final umumCek = parseRupiah(_umumC.text);
+      double tierCek(TextEditingController c) {
+        final v = parseRupiah(c.text);
+        return v > 0 ? v : umumCek;
+      }
+
+      final hargaCek = <String, double>{
+        'TB Level 3': umumCek,
+        'TB Level 2': tierCek(_t1C),
+        'TB Level 1': tierCek(_t2C),
+        'TB Top Level': tierCek(_t3C),
+      };
+      for (final e in hargaCek.entries) {
+        if (e.value < bep) {
+          _pesan(
+              'Harga ${e.key} ${formatRupiah(e.value)} di bawah BEP paket ${formatRupiah(bep)}',
+              error: true);
+          return;
+        }
       }
     }
     var kode = _kodeC.text.trim();
@@ -299,6 +382,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
           sellPriceTier1: Value(tier(_t1C)),
           sellPriceTier2: Value(tier(_t2C)),
           sellPriceTier3: Value(tier(_t3C)),
+          bepPaketMinusPersen: Value(kurang),
           updatedAt: Value(DateTime.now()),
           isSynced: const Value(false),
         ),
@@ -358,10 +442,24 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
               _fieldTeks(_namaC, 'Nama Paket *', hint: 'mis. Paket Kanal'),
               _fieldTeks(_kodeC, 'Kode Paket', hint: 'disarankan awalan PKT-'),
               _fieldTeks(_kategoriC, 'Kategori'),
-              _fieldUang(_umumC, 'Harga Jual Umum'),
-              _fieldUang(_t1C, 'Jual Tier 1 (kosong = ikut Umum)'),
-              _fieldUang(_t2C, 'Jual Tier 2 (kosong = ikut Umum)'),
-              _fieldUang(_t3C, 'Jual Tier 3 (kosong = ikut Umum)'),
+              _fieldUang(_umumC, 'Harga TB Level 3'),
+              _fieldUang(_t1C, 'Harga TB Level 2 (kosong = ikut TB Level 3)'),
+              _fieldUang(_t2C, 'Harga TB Level 1 (kosong = ikut TB Level 3)'),
+              _fieldUang(_t3C, 'Harga TB Top Level (kosong = ikut TB Level 3)'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  controller: _kurangC,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => setState(_terapkanSaran),
+                  decoration: const InputDecoration(
+                      labelText: 'BEP -?% (0-10)',
+                      suffixText: '%',
+                      border: OutlineInputBorder(),
+                      isDense: true),
+                ),
+              ),
               const Divider(height: 28),
               const Text('Resep Item Isi (per 1 paket)',
                   style: TextStyle(fontWeight: FontWeight.bold)),
@@ -379,7 +477,18 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                           (p.code ?? '').toLowerCase().contains(q)));
                 },
                 onSelected: (p) {
-                  setState(() => _bahan.add(_BarisBahan(p, 1)));
+                  // [STOK-NIPIS] Barang nipis tidak bisa jadi bahan
+                  // paket baru; bahan lama di resep tidak dibuang.
+                  if (p.stock <= p.minStock) {
+                    _pesan(
+                        '${p.name} stok nipis, sisa ${teksAngkaPaket(p.stock)} ${p.unit} (minimum ${teksAngkaPaket(p.minStock)} ${p.unit}), tidak bisa jadi bahan paket',
+                        error: true);
+                    return;
+                  }
+                  setState(() {
+                    _bahan.add(_BarisBahan(p, 1));
+                    _terapkanSaran();
+                  });
                 },
                 optionsViewBuilder: (ctx, onSelected, options) => Align(
                   alignment: Alignment.topLeft,
@@ -400,8 +509,13 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                             dense: true,
                             title: Text('${p.name} (${p.code ?? '-'})'),
                             subtitle: Text(
-                                'Stok ${teksAngkaPaket(p.stock)} ${p.unit} • '
-                                'HPP ${formatRupiah(p.buyPrice)}'),
+                                'Stok ${teksAngkaPaket(p.stock)} ${p.unit}${p.stock <= p.minStock ? ' • Stok Nipis' : ''} • '
+                                'HPP ${formatRupiah(p.buyPrice)}',
+                                style: p.stock <= p.minStock
+                                    ? TextStyle(
+                                        color: Colors.red.shade700,
+                                        fontWeight: FontWeight.bold)
+                                    : null),
                             onTap: () => onSelected(p),
                           );
                         },
@@ -434,8 +548,14 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                       title: Text(_bahan[i].produk.name,
                           style: const TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text(
-                          'Stok ${teksAngkaPaket(_bahan[i].produk.stock)} ${_bahan[i].produk.unit} • '
-                          'HPP ${formatRupiah(_bahan[i].produk.buyPrice)}'),
+                          'Stok ${teksAngkaPaket(_bahan[i].produk.stock)} ${_bahan[i].produk.unit}${_bahan[i].produk.stock <= _bahan[i].produk.minStock ? ' • Stok Nipis' : ''} • '
+                          'HPP ${formatRupiah(_bahan[i].produk.buyPrice)}',
+                          style: _bahan[i].produk.stock <=
+                                  _bahan[i].produk.minStock
+                              ? TextStyle(
+                                  color: Colors.red.shade700,
+                                  fontWeight: FontWeight.bold)
+                              : null),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         SizedBox(
                           width: 76,
@@ -444,7 +564,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                             keyboardType:
                                 const TextInputType.numberWithOptions(
                                     decimal: true),
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) => setState(_terapkanSaran),
                             decoration: InputDecoration(
                                 labelText: 'Qty/${_bahan[i].produk.unit}',
                                 isDense: true,
@@ -456,6 +576,7 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                           onPressed: () => setState(() {
                             _bahan[i].qtyC.dispose();
                             _bahan.removeAt(i);
+                            _terapkanSaran();
                           }),
                         ),
                       ]),
@@ -473,21 +594,28 @@ class _EditorPaketState extends ConsumerState<_EditorPaketPage> {
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 15)),
                         Text('Bisa $bisa paket dari stok bahan sekarang${teksPembatas.isEmpty ? '' : ', $teksPembatas'}'),
-                        if (hpp > 0)
+                        if (hpp > 0) ...[
                           Text(
-                            'Margin Umum ${persen(umum)} • Tier 1 ${persen(tierAtauUmum(_t1C))} • '
-                            'Tier 2 ${persen(tierAtauUmum(_t2C))} • '
-                            'Tier 3 ${persen(tierAtauUmum(_t3C))} • '
-                            'BEP ${formatRupiah(bepDariHpp(hpp))}',
+                            'BEP paket ${formatRupiah(_bepKini)} • '
+                            'Total beli satuan ${formatRupiah(totalSatuanPaket(bahan))}'
+                            '${totalSatuanPaket(bahan) > umum && umum > 0 ? ' • Hemat ${formatRupiah(totalSatuanPaket(bahan) - umum)}' : ''}',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            'Margin TB Level 3 ${persen(umum)} • TB Level 2 ${persen(tierAtauUmum(_t1C))} • '
+                            'TB Level 1 ${persen(tierAtauUmum(_t2C))} • '
+                            'TB Top Level ${persen(tierAtauUmum(_t3C))}',
                             style: TextStyle(
                                 fontSize: 12,
-                                color: diBawahBep(umum, hpp)
+                                color: umum > 0 && umum < _bepKini
                                     ? Colors.red.shade700
                                     : Colors.grey.shade700,
-                                fontWeight: diBawahBep(umum, hpp)
+                                fontWeight: umum > 0 && umum < _bepKini
                                     ? FontWeight.bold
                                     : FontWeight.normal),
                           ),
+                        ],
                       ]),
                 ),
               ),

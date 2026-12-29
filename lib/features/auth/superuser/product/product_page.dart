@@ -258,15 +258,44 @@ class _ProductPageState extends ConsumerState<ProductPage> {
     return hasil;
   }
 
-  Widget _slowFast(ProductData p) {
+  Widget _slowFast(ProductData p, [InfoPaket? info]) {
     final db = ref.read(localDatabaseProvider);
-    return FutureBuilder(
-      future: (db.select(db.stockMutations)..where((t) => t.productId.equals(p.id))).get(),
+    // [SLOWFAST-PAKET] Paket: terjual dari baris faktur customer
+    // (mutasi penjualan tercatat di bahan isi), stok kini =
+    // bisa-berapa-paket. Barang biasa persis seperti sebelumnya.
+    Future<SlowFast> muat() async {
+      if (info != null) {
+        final rows = await (db.select(db.transactionItems).join([
+          innerJoin(db.transactions,
+              db.transactions.id.equalsExp(db.transactionItems.transactionId)),
+        ])..where(db.transactionItems.productId.equals(p.id))).get();
+        return hitungSlowFastPaket(
+          bisaPaket: info.bisaPaket.toDouble(),
+          penjualan: [
+            for (final r in rows)
+              (
+                qty: r.readTable(db.transactionItems).quantity *
+                    r.readTable(db.transactionItems).conversionFactor,
+                date: r.readTable(db.transactions).date,
+                status: r.readTable(db.transactions).status,
+              ),
+          ],
+        );
+      }
+      final muts = await (db.select(db.stockMutations)
+            ..where((t) => t.productId.equals(p.id)))
+          .get();
+      return hitungSlowFast(stokKini: p.stock, mutasi: [
+        for (final m in muts)
+          (type: m.type, quantity: m.quantity, stockAfter: m.stockAfter, date: m.date)
+      ]);
+    }
+
+    return FutureBuilder<SlowFast>(
+      future: muat(),
       builder: (ctx, snap) {
-        final muts = snap.data ?? const [];
-        final sf = hitungSlowFast(stokKini: p.stock, mutasi: [
-          for (final m in muts) (type: m.type, quantity: m.quantity, stockAfter: m.stockAfter, date: m.date)
-        ]);
+        final sf = snap.data ??
+            const SlowFast(0, 0, null, 'Tidur-Mati');
         final warna = sf.kelas == 'Fast Moving' ? Colors.green : sf.kelas == 'Slow Moving' ? Colors.orange : Colors.red;
         return Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -336,7 +365,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                         'HPP ${formatRupiah(terpilih.buyPrice)}')
               else
                 const Text('Belum pilih barang — tap barang di katalog untuk menyaring log.'),
-              if (terpilih != null) _slowFast(terpilih),
+              if (terpilih != null) _slowFast(terpilih, infoPaket[terpilih.id]),
               if (terpilih != null && !widget.salesman)
                 Row(children: [
                   TextButton(
@@ -435,10 +464,21 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             future: ref.read(localDatabaseProvider).paketRakitDao.infoSemuaPaket(raw),
             builder: (ctxInfo, snapInfo) {
           final infoPaket = snapInfo.data ?? const <String, InfoPaket>{};
+          // [STOK-NIPIS] Nipis = sisa <= minimum. Paket nipis bila
+          // bisa-paket <= minimum atau ada bahan isi yang nipis
+          // (paket seperti itu tidak bisa dijual). Badge dan filter
+          // memakai aturan yang sama persis.
+          bool nipis(ProductData p) {
+            final info = infoPaket[p.id];
+            if (info == null) return p.stock <= p.minStock;
+            return info.bisaPaket <= p.minStock ||
+                info.bahan.any((b) => b.stokNipis);
+          }
+
           var filtered = raw.where((p) {
             final bisa = infoPaket[p.id]?.bisaPaket;
             if (_filter == 'Stok Ada' && (bisa != null ? bisa <= 0 : p.stock <= 0)) return false;
-            if (_filter == 'Stok Nipis' && (bisa != null ? bisa > p.minStock : p.stock > p.minStock)) return false;
+            if (_filter == 'Stok Nipis' && !nipis(p)) return false;
             if (query.isEmpty) return true;
             return p.name.toLowerCase().contains(query) || (p.code?? '').toLowerCase().contains(query);
           }).toList();
@@ -459,6 +499,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                     _imageOrText(p, asset),
                     if (!widget.salesman) Positioned(top: 6, right: 6, child: InkWell(onTap: () => _uploadImage(p), child: Container(padding: const EdgeInsets.all(5), decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.camera_alt, color: Colors.white, size: 14)))),
                     Positioned(top: 6, left: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3), decoration: BoxDecoration(color: infoPaket[p.id] != null ? Colors.purple.shade700 : (p.stock <= p.minStock? Colors.red : Colors.green), borderRadius: BorderRadius.circular(6)), child: Text(infoPaket[p.id] != null ? 'PAKET • Bisa:${infoPaket[p.id]!.bisaPaket}' : 'Stok:${p.stock.toInt()}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)))),
+                    if (nipis(p)) Positioned(top: 30, left: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3), decoration: BoxDecoration(color: Colors.red.shade700, borderRadius: BorderRadius.circular(6)), child: const Text('Stok Nipis', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)))),
                   ]),
                   Expanded(child: Padding(padding: const EdgeInsets.all(8), child: Row(children: [
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -466,7 +507,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                       FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('SKU:\n${p.code?? '-'}', maxLines: 2, style: const TextStyle(fontSize: 11, color: Colors.grey))),
                       Text('Rak:${p.rackLocation?? '-'}', style: const TextStyle(fontSize: 12)),
                       const Divider(height: 8),
-                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(infoPaket[p.id] != null ? 'Bisa:\n${infoPaket[p.id]!.bisaPaket} paket' : 'Sisa:\n${p.stock.toInt()} ${p.unit}', maxLines: 2, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: p.stock < 0 ? Colors.red : Colors.green))),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(infoPaket[p.id] != null ? 'Bisa:\n${infoPaket[p.id]!.bisaPaket} paket' : 'Sisa:\n${p.stock.toInt()} ${p.unit}', maxLines: 2, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: nipis(p) ? Colors.red : Colors.green))),
                     ])),
                     Container(width: 1, color: Colors.grey.shade300, margin: const EdgeInsets.symmetric(horizontal: 6)),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -478,7 +519,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                       const Text('JUAL', style: TextStyle(fontSize: 11, color: Colors.grey)),
                       FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(formatRupiah(p.sellPriceGeneral > 0? p.sellPriceGeneral : p.sellPrice), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green))),
                       const Divider(height: 6),
-                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('T3:\n${formatRupiah(p.sellPriceTier3)}', maxLines: 2, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple))),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('TB Top Level:\n${formatRupiah(p.sellPriceTier3)}', maxLines: 2, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple))),
                     ])),
                   ]))),
                 ]));
@@ -560,10 +601,10 @@ class _FormMasterBarangSheetState extends ConsumerState<FormMasterBarangSheet> {
       allProducts.when(data: (list) => DropdownButtonFormField<String>(value: state.id.isEmpty? null : list.any((e) => e.id == state.id)? state.id : null, decoration: const InputDecoration(labelText: 'Pilih Barang *', border: OutlineInputBorder(), prefixIcon: Icon(Icons.inventory)), items: list.map((p) => DropdownMenuItem<String>(value: p.id, child: Text('${p.code?? ''} - ${p.name}', style: const TextStyle(fontSize: 11)))).toList(), onChanged: (id) async { if (id == null) return; final db = ref.read(localDatabaseProvider); final prod = await db.productDao.getProductById(id); if (prod!= null) { final units = await (db.select(db.productUnits)..where((t) => t.productId.equals(prod.id))).get(); final variants = await (db.select(db.productVariants)..where((t) => t.productId.equals(prod.id))).get(); final assets = await (db.select(db.productAssets)..where((t) => t.productId.equals(prod.id))).get(); notifier.setProduct(prod, units, variants, assets.map((e) => e.imagePath).toList()); } },), loading: () => const LinearProgressIndicator(), error: (e, s) => Text('Error $e')),
       const SizedBox(height: 12),
       if (state.id.isNotEmpty)...[
-        _buildHargaInput(label: 'Harga Jual Umum *', harga: state.sellPriceGeneral, margin: state.marginGeneral, laba: state.labaGeneral, onChanged: (v) => notifier.updateField(sellPriceGeneral: v)),
-        _buildHargaInput(label: 'Tier 1 - Ecer Member', harga: state.sellPriceTier1, margin: state.marginTier1, laba: state.labaTier1, onChanged: (v) => notifier.updateField(sellPriceTier1: v)),
-        _buildHargaInput(label: 'Tier 2 - Grosir (>10)', harga: state.sellPriceTier2, margin: state.marginTier2, laba: state.labaTier2, onChanged: (v) => notifier.updateField(sellPriceTier2: v)),
-        _buildHargaInput(label: 'Tier 3 - Distributor (>50)', harga: state.sellPriceTier3, margin: state.marginTier3, laba: state.labaTier3, onChanged: (v) => notifier.updateField(sellPriceTier3: v)),
+        _buildHargaInput(label: 'Harga TB Level 3 *', harga: state.sellPriceGeneral, margin: state.marginGeneral, laba: state.labaGeneral, onChanged: (v) => notifier.updateField(sellPriceGeneral: v)),
+        _buildHargaInput(label: 'Harga TB Level 2', harga: state.sellPriceTier1, margin: state.marginTier1, laba: state.labaTier1, onChanged: (v) => notifier.updateField(sellPriceTier1: v)),
+        _buildHargaInput(label: 'Harga TB Level 1', harga: state.sellPriceTier2, margin: state.marginTier2, laba: state.labaTier2, onChanged: (v) => notifier.updateField(sellPriceTier2: v)),
+        _buildHargaInput(label: 'Harga TB Top Level', harga: state.sellPriceTier3, margin: state.marginTier3, laba: state.labaTier3, onChanged: (v) => notifier.updateField(sellPriceTier3: v)),
         const SizedBox(height: 20),
         SizedBox(width: double.infinity, height: 48, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00A65A)), onPressed: () async { final ok = await notifier.saveProduct(); if (ok && context.mounted) Navigator.pop(context); }, child: const Text('UPDATE HARGA JUAL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)))),
       ]

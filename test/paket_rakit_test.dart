@@ -23,7 +23,7 @@ List<BahanPaket> resepKanal({
           qtyPerPaket: 8,
           hppMa: 500,
           stok: stokBaut,
-          bolehMinus: bautBolehMinus),
+          minStock: bautBolehMinus ? 5 : 0),
       BahanPaket(
           productId: 'sekrup',
           nama: 'Sekrup',
@@ -108,15 +108,15 @@ void main() {
       expect(d[1], closeTo(1000, 0.001));
     });
 
-    test('bahan kurang ditolak menyebut bahan, boleh minus lolos', () {
+    test('bahan kurang ditolak menyebut bahan, stok tidak boleh minus', () {
       // Jual 13 paket: Baut butuh 104, stok 100 -> kurang.
       final kurang = bahanKurangPaket(resepKanal(), 13);
       expect(kurang.map((b) => b.nama), ['Baut']);
       // Jual 12 paket cukup semua.
       expect(bahanKurangPaket(resepKanal(), 12), isEmpty);
-      // Baut boleh minus: tidak dianggap kurang.
-      expect(
-          bahanKurangPaket(resepKanal(bautBolehMinus: true), 13), isEmpty);
+      // Tidak ada pengecualian boleh-minus lagi.
+      expect(bahanKurangPaket(resepKanal(bautBolehMinus: true), 13)
+          .map((b) => b.nama), ['Baut']);
       // Kebutuhan baris lain ikut dihitung: jual 12 paket + 5 Baut biasa.
       final kurangLain =
           bahanKurangPaket(resepKanal(), 12, kebutuhanLain: {'baut': 5});

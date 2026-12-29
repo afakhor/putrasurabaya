@@ -340,23 +340,23 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
   Widget _editorVarian() => _editorKotak([
         _field(_eNama, 'Nama Varian'),
         Row(children: [
-          Expanded(child: _field(_eHarga, 'Jual Umum', uang: true)),
+          Expanded(child: _field(_eHarga, 'Jual TB Level 3', uang: true)),
           const SizedBox(width: 8),
           Expanded(child: _field(_eDasar, 'Satuan Dasar')),
         ]),
         _field(_eHpp, 'HPP', uang: true),
         Row(children: [
           Expanded(
-              child: _field(_eT1, 'Tier 1',
-                  uang: true, hint: 'Kosong = ikut Umum')),
+              child: _field(_eT1, 'TB Level 2',
+                  uang: true, hint: 'Kosong = ikut TB Level 3')),
           const SizedBox(width: 8),
           Expanded(
-              child: _field(_eT2, 'Tier 2',
-                  uang: true, hint: 'Kosong = ikut Umum')),
+              child: _field(_eT2, 'TB Level 1',
+                  uang: true, hint: 'Kosong = ikut TB Level 3')),
           const SizedBox(width: 8),
           Expanded(
-              child: _field(_eT3, 'Tier 3',
-                  uang: true, hint: 'Kosong = ikut Umum')),
+              child: _field(_eT3, 'TB Top Level',
+                  uang: true, hint: 'Kosong = ikut TB Level 3')),
         ]),
       ]);
 
@@ -699,9 +699,9 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
                                     fontSize: 11,
                                     color: Colors.grey.shade700)),
                           for (final t in [
-                            ('Tier 1', d.varian[i].tier1),
-                            ('Tier 2', d.varian[i].tier2),
-                            ('Tier 3', d.varian[i].tier3),
+                            ('TB Level 2', d.varian[i].tier1),
+                            ('TB Level 1', d.varian[i].tier2),
+                            ('TB Top Level', d.varian[i].tier3),
                           ])
                             if (t.$2 != null && t.$2! > 0)
                               Row(

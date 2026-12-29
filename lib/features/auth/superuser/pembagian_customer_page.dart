@@ -131,7 +131,7 @@ class _PembagianCustomerPageState
                             subtitle: Text(
                               menunggu || ditolak
                                   ? '${labelPersetujuan(c.statusPersetujuan)}$pengaju'
-                                  : '$penanggung · ${c.tierHarga} · ${c.paymentType}',
+                                  : '$penanggung · ${labelTierTb(c.tierHarga)} · ${c.paymentType}',
                               style: const TextStyle(fontSize: 11),
                             ),
                             trailing: menunggu
@@ -222,7 +222,7 @@ class _PembagianCustomerPageState
                 ),
               ]),
               Text(
-                '${c.wa ?? c.phone ?? '-'} · ${c.kota ?? '-'} · ${c.tierHarga} · ${c.paymentType} · ${labelPersetujuan(c.statusPersetujuan)}',
+                '${c.wa ?? c.phone ?? '-'} · ${c.kota ?? '-'} · ${labelTierTb(c.tierHarga)} · ${c.paymentType} · ${labelPersetujuan(c.statusPersetujuan)}',
                 style: const TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 12),
@@ -362,14 +362,16 @@ class _PembagianCustomerPageState
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 value: tier,
-                decoration: const InputDecoration(labelText: 'Tier Harga'),
+                decoration: const InputDecoration(labelText: 'TB Level'),
+                // [TB-LEVEL] Nilai tersimpan tetap lama, tampilan TB.
                 items: [
                   'Umum',
                   'Tier1 - Member',
                   'Tier2 - Grosir',
                   'Tier3 - Distributor'
                 ]
-                    .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                    .map((e) => DropdownMenuItem(
+                        value: e, child: Text(labelTierTb(e))))
                     .toList(),
                 onChanged: (v) => setD(() => tier = v ?? 'Umum'),
               ),

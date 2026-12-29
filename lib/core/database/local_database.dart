@@ -14,6 +14,7 @@ import 'tables/purchase_table.dart';
 import 'tables/audit_log_table.dart';
 import 'tables/closing_book_table.dart';
 import 'tables/sales_order_table.dart'; // [SURAT-PESANAN]
+import 'tables/retur_table.dart'; // [RETUR] log retur/rusak
 import 'daos/user_dao.dart';
 import 'daos/dashboard_dao.dart';
 import 'daos/category_dao.dart';
@@ -30,11 +31,15 @@ import 'daos/transaction_dao.dart';
 import 'daos/report_dao.dart';
 import 'daos/shift_dao.dart';
 import 'daos/expense_dao.dart';
+import 'daos/retur_dao.dart'; // [RETUR]
 part 'local_database.g.dart';
 
-@DriftDatabase(tables: [Users, ShiftKasir, Categories, Products, ProductAssets, ProductUnits, ProductVariants, ProductBundleItems, Suppliers, StockMutations, Purchases, PurchaseItems, Transactions, TransactionItems, Customers, Payables, Receivables, DebtPayments, Expenses, AuditLogs, FraudAlerts, ClosingBooks, CategoryReportSnapshots, SalesOrders, SalesOrderItems, CustomerAssignmentHistories, TerminJadwals, BukuKasManuals])
+@DriftDatabase(tables: [Users, ShiftKasir, Categories, Products, ProductAssets, ProductUnits, ProductVariants, ProductBundleItems, Suppliers, StockMutations, Purchases, PurchaseItems, Transactions, TransactionItems, Customers, Payables, Receivables, DebtPayments, Expenses, AuditLogs, FraudAlerts, ClosingBooks, CategoryReportSnapshots, SalesOrders, SalesOrderItems, CustomerAssignmentHistories, TerminJadwals, BukuKasManuals, Returs])
 class LocalDatabase extends _$LocalDatabase {
-  LocalDatabase() : super(driftDatabase(name: 'putra_sby_db_v21'));
+  // Executor opsional hanya untuk test (database in-memory);
+  // pemakaian aplikasi persis seperti sebelumnya.
+  LocalDatabase([QueryExecutor? executor])
+      : super(executor ?? driftDatabase(name: 'putra_sby_db_v21'));
   late final UserDao userDao = UserDao(this);
   late final DashboardDao dashboardDao = DashboardDao(this);
   late final CategoryDao categoryDao = CategoryDao(this);
@@ -50,9 +55,10 @@ class LocalDatabase extends _$LocalDatabase {
   late final ReportDao reportDao = ReportDao(this);
   late final ShiftDao shiftDao = ShiftDao(this);
   late final ExpenseDao expenseDao = ExpenseDao(this);
+  late final ReturDao returDao = ReturDao(this); // [RETUR]
   AuditLogDao get fraudAlertDao => auditLogDao;
   
-  @override int get schemaVersion => 33; // [PEMBAGIAN-CUSTOMER] 32: pembagian customer Owner-Sales
+  @override int get schemaVersion => 34; // [RETUR+BEP-PAKET] 34: tabel returs + kolom bep paket; 33: termin + buku kas manual
   
   @override MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
@@ -96,6 +102,12 @@ class LocalDatabase extends _$LocalDatabase {
       if(from < 33){
         await m.createTable(terminJadwals);
         await m.createTable(bukuKasManuals);
+      }
+      // [RETUR+BEP-PAKET] tabel log retur + kolom x BEP paket saja;
+      // data lama tidak disentuh, x lama terisi default 5.
+      if(from < 34){
+        await m.createTable(returs);
+        await m.addColumn(products, products.bepPaketMinusPersen);
       }
       if(from >= 27 && from < 29){
         await m.addColumn(closingBooks, closingBooks.kasMasuk);
@@ -144,10 +156,8 @@ class LocalDatabase extends _$LocalDatabase {
     await _pastikanCompanionTerbuka(date: dataTransaksi.date, createdAt: dataTransaksi.createdAt, aksi: 'Faktur customer'); // [CERMIN-LABA]
     await transaction(() async {
       // [PAKET-RAKIT] Baris paket tetap satu baris faktur, tetapi stok
-      // yang keluar adalah item isinya per resep. Kecukupan SEMUA bahan
-      // dicek dulu sebelum mutasi apa pun (atomik), mengikuti aturan
-      // allowMinusStock per bahan seperti barang biasa. Barang biasa
-      // persis seperti sebelumnya.
+      // yang keluar adalah item isinya per resep. Kecukupan SEMUA
+      // baris dicek dulu sebelum mutasi apa pun (atomik).
       final resepPerBaris = <int, List<BahanPaket>>{};
       final kebutuhan = <String, double>{};
       for (var i = 0; i < itemTransaksi.length; i++) {
@@ -165,17 +175,27 @@ class LocalDatabase extends _$LocalDatabase {
           }
         }
       }
-      final idBahanPaket = <String>{
-        for (final l in resepPerBaris.values)
-          for (final b in l) b.productId,
-      };
+      // [STOK-NIPIS] Paket tidak dijual bila ada bahan isi yang
+      // stoknya nipis (sisa <= minimum), walau bisa-paket masih ada.
+      for (final e in resepPerBaris.entries) {
+        final nipis = bahanNipisPaket(e.value);
+        if (nipis.isNotEmpty) {
+          final paket =
+              await productDao.getProductById(itemTransaksi[e.key].productId.value);
+          final b = nipis.first;
+          throw Exception(
+              'Paket ${paket?.name ?? ''} tidak bisa dijual: bahan ${b.nama} stok nipis, sisa ${_qtyPaketTeks(b.stok)} ${b.satuan} (minimum ${_qtyPaketTeks(b.minStock)} ${b.satuan})');
+        }
+      }
+      // [STOK-TIDAK-MINUS] Kecukupan semua baris (barang biasa dan
+      // bahan paket, digabung per barang) dicek sebelum mutasi apa
+      // pun; stok hasil penjualan tidak pernah negatif.
       for (final e in kebutuhan.entries) {
-        if (!idBahanPaket.contains(e.key)) continue;
         final prod = await productDao.getProductById(e.key);
-        if (prod == null || prod.allowMinusStock) continue;
+        if (prod == null) continue;
         if (prod.stock + 1e-9 < e.value) {
           throw Exception(
-              'Stok bahan kurang: ${prod.name} butuh ${_qtyPaketTeks(e.value)} ${prod.unit}, sisa ${_qtyPaketTeks(prod.stock)} ${prod.unit}');
+              'Stok ${prod.name} tidak cukup: butuh ${_qtyPaketTeks(e.value)} ${prod.unit}, sisa ${_qtyPaketTeks(prod.stock)} ${prod.unit}');
         }
       }
       await into(transactions).insert(dataTransaksi);

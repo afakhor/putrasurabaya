@@ -22,6 +22,9 @@ class AssemblyMaterialItem {
   AssemblyMaterialItem({required this.rawProductId, required this.quantityRequiredPerUnit});
 }
 
+String _teksQty(double v) =>
+    v == v.roundToDouble() ? v.toInt().toString() : v.toString().replaceAll('.', ',');
+
 class StockMutationType {
   static const masuk = 'masuk'; static const keluar = 'keluar'; static const opname = 'opname';
   static const penjualan = 'penjualan'; static const pembelian = 'pembelian'; static const perakitan = 'perakitan';
@@ -37,14 +40,19 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
   Future<void> _coreMutation({
     required String productId, required String type, required double qty,
     required double hargaBeliMasuk, required String refNo, required String userId,
-    String? notes, DateTime? customDate, String? newRack, String? variantId, bool skipMinus=false,
+    String? notes, DateTime? customDate, String? newRack, String? variantId,
     String? customerName, String? paymentStatus, int? tierHarga, double? hargaJualDipakai, double? totalTransaksi,
   }) async {
     await db.pastikanTanggalTerbuka(customDate ?? DateTime.now(), aksi: 'Mutasi stok'); // [CERMIN-LABA]
     final prod = await (select(products)..where((p)=> p.id.equals(productId))).getSingleOrNull();
     if(prod==null) throw Exception('Produk $productId tidak ada');
     final sebelum = prod.stock; final hppLama = prod.buyPrice; final sesudah = sebelum + qty;
-    if(!skipMinus && !prod.allowMinusStock && sesudah < 0) throw Exception('Stok minus ${prod.name} sisa $sebelum');
+    // [STOK-TIDAK-MINUS] Semua pintu keluar (jual, mutasi keluar,
+    // retur supplier/rusak, rakit bahan, opname turun) ditolak bila
+    // hasil stok negatif, tanpa pengecualian allowMinusStock lama.
+    // Pintu masuk selalu boleh: kulak/retur toko/void/koreksi opname
+    // stok minus lama menuju 0 tidak pernah ditolak di sini.
+    if(qty < 0 && sesudah < -1e-9) throw Exception('Stok ${prod.name} tidak cukup: sisa ${_teksQty(sebelum)} ${prod.unit}, keluar ${_teksQty(-qty)} ${prod.unit}');
     double hppBaru = hppLama;
     if(qty>0 && hargaBeliMasuk>0){ hppBaru = sebelum <=0 ? hargaBeliMasuk : ((sebelum*hppLama)+(qty*hargaBeliMasuk))/sesudah; }
 
@@ -119,8 +127,8 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
         userId: userId,
         alertType: 'tier_salah',
         title: Value('TIER 3 ke UMUM ${prod.code}'),
-        description: Value('Tier 3 untuk langganan besar, dijual ke $customerName ref $refNo'),
-        detailAnalysis: Value('Tier 3 untuk langganan besar, dijual ke $customerName ref $refNo'),
+        description: Value('TB Top Level untuk langganan besar, dijual ke $customerName ref $refNo'),
+        detailAnalysis: Value('TB Top Level untuk langganan besar, dijual ke $customerName ref $refNo'),
         fraudCategory: Value(FraudCategory.mainHarga),
         severity: Value(FraudSeverity.kuning),
         auditLogId: Value(logId),
@@ -170,11 +178,14 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
   Future<void> catatOpname({required String productId, required double stokFisik, required String refNo, required String userId, String? notes, String? newRack, DateTime? date}) async {
     await db.pastikanTanggalTerbuka(date ?? DateTime.now(), aksi: 'Stok opname'); // [CERMIN-LABA]
     await _tolakBilaPaket(productId); // [PAKET-RAKIT]
+    // [STOK-TIDAK-MINUS] Fisik negatif tidak pernah dicatat; fisik 0
+    // untuk mengoreksi stok minus lama tetap boleh.
+    if(stokFisik < 0) throw Exception('Stok fisik tidak boleh minus');
     final prod = await (select(products)..where((p)=> p.id.equals(productId))).getSingleOrNull(); if(prod==null) return;
     final selisih = stokFisik - prod.stock;
     if(selisih==0 && newRack!=null){ await (update(products)..where((p)=> p.id.equals(productId))).write(ProductsCompanion(rackLocation: Value(newRack))); return; }
     if(selisih==0) return;
-    return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.opname, qty: selisih, hargaBeliMasuk: prod.buyPrice, refNo: refNo, userId: userId, notes: notes, newRack: newRack, customDate: date, skipMinus: true));
+    return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.opname, qty: selisih, hargaBeliMasuk: prod.buyPrice, refNo: refNo, userId: userId, notes: notes, newRack: newRack, customDate: date));
   }
 
   Future<void> catatPenjualanDirect({required String productId, required double qty, required String refNo, required String userId, String? customerName, String? paymentStatus, int? tier, double? hargaJual, double? total, String? notes}) =>

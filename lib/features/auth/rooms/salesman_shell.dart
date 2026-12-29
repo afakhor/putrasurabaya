@@ -402,7 +402,7 @@ class _CustomerSalesmanPage extends ConsumerWidget {
                             fontWeight: FontWeight.w700,
                             fontSize: 13)),
                     subtitle: Text(
-                        '${c.wa ?? c.phone ?? '-'} · ${c.kota ?? '-'} · ${c.tierHarga} · ${c.paymentType}',
+                        '${c.wa ?? c.phone ?? '-'} · ${c.kota ?? '-'} · ${labelTierTb(c.tierHarga)} · ${c.paymentType}',
                         style: const TextStyle(fontSize: 11)),
                   ),
                 ),

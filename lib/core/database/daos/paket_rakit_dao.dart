@@ -41,7 +41,9 @@ class PaketRakitDao extends DatabaseAccessor<LocalDatabase>
         qtyPerPaket: r.qtyPerBundle,
         hppMa: p.buyPrice,
         stok: p.stock,
-        bolehMinus: p.allowMinusStock,
+        minStock: p.minStock,
+        hargaJualSatuan:
+            p.sellPriceGeneral > 0 ? p.sellPriceGeneral : p.sellPrice,
       );
 
   /// Resep satu paket; kosong = bukan paket.

@@ -22,6 +22,8 @@ class Products extends Table {
   RealColumn get sellPriceTier3 => real().withDefault(const Constant(0))();
   RealColumn get sellPrice => real().withDefault(const Constant(0))();
   RealColumn get maxDiscountSales => real().withDefault(const Constant(0))();
+  // [BEP-PAKET] BEP paket = HPP resep x (110 - x)%; x per paket 0..10.
+  RealColumn get bepPaketMinusPersen => real().withDefault(const Constant(5))();
   BoolColumn get isPriceLocked => boolean().withDefault(const Constant(true))();
   // STOK
   RealColumn get stock => real().withDefault(const Constant(0))();

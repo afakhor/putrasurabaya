@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/database/daos/retur_dao.dart';
 import '../../../../core/database/daos/stock_mutation_dao.dart';
 import '../../../../core/database/local_database.dart';
 import '../../../../core/utils/format_rupiah.dart';
@@ -95,6 +96,16 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
       if (fisik - p.stock == 0 && rak.isEmpty) continue;
       baris.add(p);
     }
+    // [STOK-TIDAK-MINUS] Fisik negatif ditolak sebelum simpan;
+    // ketik '-' di kolom fisik untuk retur/rusak.
+    final negatif = baris.where((p) => (_fisikNilai(p.id) ?? 0) < 0).toList();
+    if (negatif.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'Stok fisik ${negatif.first.name} tidak boleh minus'),
+          backgroundColor: Colors.red.shade700));
+      return;
+    }
     if (baris.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Belum ada baris selisih untuk disimpan')));
@@ -168,6 +179,58 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
     } finally {
       if (mounted) setState(() => _menyimpan = false);
     }
+  }
+
+  /// [RETUR] Pilihan dari '-' di kolom stok fisik.
+  Future<void> _bukaPilihanRetur(ProductData p) async {
+    final jenis = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            title: Text(p.name,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(
+                'Stok ${teksAngkaOpname(p.stock)} ${p.unit} • HPP ${formatRupiah(p.buyPrice)}'),
+          ),
+          const Divider(height: 1),
+          for (final j in const [
+            JenisRetur.toko,
+            JenisRetur.supplier,
+            JenisRetur.rusak,
+            JenisRetur.lain,
+          ])
+            ListTile(
+              leading: Icon(
+                j == JenisRetur.toko
+                    ? Icons.assignment_return_rounded
+                    : j == JenisRetur.supplier
+                        ? Icons.local_shipping_rounded
+                        : j == JenisRetur.rusak
+                            ? Icons.broken_image_rounded
+                            : Icons.more_horiz_rounded,
+              ),
+              title: Text(JenisRetur.label(j)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pop(ctx, j),
+            ),
+        ]),
+      ),
+    );
+    if (jenis == null || !mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => _SheetRetur(
+        db: ref.read(localDatabaseProvider),
+        produk: p,
+        jenis: jenis,
+      ),
+    );
   }
 
   @override
@@ -486,14 +549,26 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
             Expanded(
               child: TextField(
                 controller: _fisik(p.id),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true, signed: true),
                 decoration: InputDecoration(
                   labelText: 'Stok fisik (${p.unit})',
                   border: const OutlineInputBorder(),
                   isDense: true,
+                  errorText: (_fisikNilai(p.id) ?? 0) < 0
+                      ? 'Stok fisik tidak boleh minus'
+                      : null,
                 ),
                 onChanged: (v) {
+                  // [RETUR] '-' sebagai karakter pertama = retur/rusak,
+                  // bukan stok fisik minus.
+                  if (v.trim().startsWith('-')) {
+                    _fisik(p.id).clear();
+                    _stokSaatKetik.remove(p.id);
+                    setState(() {});
+                    _bukaPilihanRetur(p);
+                    return;
+                  }
                   setState(() {
                     if (v.trim().isEmpty) {
                       _stokSaatKetik.remove(p.id);
@@ -626,6 +701,244 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
           ),
         );
       },
+    );
+  }
+}
+
+/// [RETUR] Log retur barang ini + form tambah retur satu jenis.
+/// Harga kosong = hanya mutasi stok. Harga terisi = stok + uang
+/// (piutang/hutang/kas/laba) lewat ReturDao satu transaksi.
+class _SheetRetur extends StatefulWidget {
+  final LocalDatabase db;
+  final ProductData produk;
+  final String jenis;
+  const _SheetRetur(
+      {required this.db, required this.produk, required this.jenis});
+  @override
+  State<_SheetRetur> createState() => _SheetReturState();
+}
+
+class _SheetReturState extends State<_SheetRetur> {
+  final _qtyC = TextEditingController();
+  final _hargaC = TextEditingController();
+  final _pihakC = TextEditingController();
+  final _fakturC = TextEditingController();
+  final _catatanC = TextEditingController();
+  List<String> _namaPihak = const [];
+  bool _sibuk = false;
+
+  bool get _toko => widget.jenis == JenisRetur.toko;
+  bool get _supplier => widget.jenis == JenisRetur.supplier;
+  bool get _berpihak => _toko || _supplier;
+
+  @override
+  void initState() {
+    super.initState();
+    _muatPihak();
+  }
+
+  Future<void> _muatPihak() async {
+    final nama = _toko
+        ? (await widget.db.select(widget.db.customers).get())
+            .map((c) => c.name)
+            .toList()
+        : _supplier
+            ? (await widget.db.select(widget.db.suppliers).get())
+                .map((c) => c.name)
+                .toList()
+            : const <String>[];
+    if (mounted) setState(() => _namaPihak = nama);
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_qtyC, _hargaC, _pihakC, _fakturC, _catatanC]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _pesan(String teks, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(teks),
+      backgroundColor: error ? Colors.red.shade700 : const Color(0xFF00A65A),
+    ));
+  }
+
+  Future<void> _simpan() async {
+    final qty =
+        double.tryParse(_qtyC.text.trim().replaceAll(',', '.')) ?? 0;
+    if (qty <= 0) {
+      _pesan('Qty harus lebih dari 0', error: true);
+      return;
+    }
+    final harga =
+        _hargaC.text.trim().isEmpty ? null : parseRupiah(_hargaC.text);
+    setState(() => _sibuk = true);
+    try {
+      final hasil = await widget.db.returDao.catatRetur(
+        productId: widget.produk.id,
+        jenis: widget.jenis,
+        qty: qty,
+        harga: harga,
+        customerName: _toko ? _pihakC.text : null,
+        supplierName: _supplier ? _pihakC.text : null,
+        invoiceNo: _berpihak ? _fakturC.text : null,
+        notes: _catatanC.text,
+      );
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(SnackBar(
+        content: Text(hasil),
+        backgroundColor: const Color(0xFF00A65A),
+      ));
+    } catch (e) {
+      _pesan('$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _sibuk = false);
+    }
+  }
+
+  String _tgl(DateTime t) =>
+      '${t.day}/${t.month}/${t.year} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  Widget _field(TextEditingController c, String label,
+          {bool uang = false, bool angka = false}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: c,
+          keyboardType: uang || angka
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : TextInputType.text,
+          inputFormatters: uang ? [RupiahInputFormatter()] : null,
+          decoration: InputDecoration(
+            labelText: label,
+            prefixText: uang ? 'Rp ' : null,
+            border: const OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.produk;
+    return Padding(
+      padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${JenisRetur.label(widget.jenis)} • ${p.name}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(
+                    'Stok ${teksAngkaOpname(p.stock)} ${p.unit} • HPP ${formatRupiah(p.buyPrice)}',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                const SizedBox(height: 10),
+                FutureBuilder<List<ReturData>>(
+                  future:
+                      widget.db.returDao.getRetur(p.id, jenis: widget.jenis),
+                  builder: (ctx, snap) {
+                    final log = snap.data ?? const <ReturData>[];
+                    if (log.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.only(bottom: 10),
+                        child: Text('Belum ada log.',
+                            style: TextStyle(color: Colors.grey)),
+                      );
+                    }
+                    return ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 180),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: log.length,
+                        itemBuilder: (c, i) {
+                          final r = log[i];
+                          final pihak = r.customerName ?? r.supplierName;
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                                '${_tgl(r.date)} • x${teksAngkaOpname(r.qty)} ${p.unit}'
+                                '${r.harga == null ? '' : ' @ ${formatRupiah(r.harga!)}'}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13)),
+                            subtitle: Text(
+                                [
+                                  if (pihak != null) pihak,
+                                  if (r.invoiceNo != null) r.invoiceNo!,
+                                  if (r.notes != null) r.notes!,
+                                ].join(' • '),
+                                style: const TextStyle(fontSize: 12)),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+                const Divider(),
+                Row(children: [
+                  Expanded(
+                      child: _field(_qtyC, 'Qty (${p.unit})', angka: true)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child:
+                          _field(_hargaC, 'Harga (opsional)', uang: true)),
+                ]),
+                if (_berpihak) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Autocomplete<String>(
+                      optionsBuilder: (v) {
+                        final q = v.text.trim().toLowerCase();
+                        if (q.isEmpty) return const Iterable<String>.empty();
+                        return _namaPihak
+                            .where((n) => n.toLowerCase().contains(q));
+                      },
+                      onSelected: (n) => _pihakC.text = n,
+                      fieldViewBuilder: (ctx, ctrl, fokus, onSubmit) =>
+                          TextField(
+                        controller: ctrl,
+                        focusNode: fokus,
+                        onChanged: (v) => _pihakC.text = v,
+                        decoration: InputDecoration(
+                          labelText:
+                              _toko ? 'Customer (opsional)' : 'Supplier (opsional)',
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ),
+                  _field(_fakturC, 'No Faktur (opsional)'),
+                ],
+                _field(_catatanC, 'Catatan (opsional)'),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.orange.shade800,
+                        foregroundColor: Colors.white),
+                    onPressed: _sibuk ? null : _simpan,
+                    child: Text(
+                        _sibuk
+                            ? 'MENYIMPAN...'
+                            : 'SIMPAN ${JenisRetur.label(widget.jenis).toUpperCase()}',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ]),
+        ),
+      ),
     );
   }
 }

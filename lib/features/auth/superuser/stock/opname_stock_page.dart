@@ -30,7 +30,7 @@ class _OpnameState extends ConsumerState<OpnameStockPage> {
           }
         }, child: Text(pname??'Pilih Barang')),
         if(pid!=null) Card(child: ListTile(title: Text('Stok Program: $stokProgram'), subtitle: Text('Selisih: $selisih'), trailing: selisih.abs()>=3? Chip(label: const Text('MERAH >=3', style: TextStyle(color: Colors.white, fontSize:10)), backgroundColor: Colors.red) : selisih.abs()>=1? Chip(label: const Text('KUNING 1-2', style: TextStyle(fontSize:10)), backgroundColor: Colors.amber) : null)),
-        TextField(controller: fisikC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText:'Stok Fisik Hitung'), onChanged: (_)=> setState((){})),
+        TextField(controller: fisikC, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), decoration: const InputDecoration(labelText:'Stok Fisik Hitung'), onChanged: (_)=> setState((){})),
         ListTile(title: Text('Tanggal: ${tgl.toString().substring(0,16)}'), trailing: const Icon(Icons.calendar_today), onTap: () async {
           final d=await showDatePicker(context: context, firstDate: DateTime(2023), lastDate: DateTime.now(), initialDate: tgl);
           if(d!=null){
@@ -44,8 +44,17 @@ class _OpnameState extends ConsumerState<OpnameStockPage> {
         ElevatedButton(onPressed: () async {
           if(pid==null) return;
           if(fisikC.text.isEmpty) return;
-          await ref.read(localDatabaseProvider).stockMutationDao.catatOpname(productId: pid!, stokFisik: double.parse(fisikC.text), refNo: 'OPN-${tgl.millisecondsSinceEpoch}', userId: 'owner-01', notes: notesC.text, date: tgl, newRack: rakC.text.isEmpty?null:rakC.text);
-          if(mounted) Navigator.pop(context);
+          final fisik = double.tryParse(fisikC.text.replaceAll(',', '.'));
+          if(fisik==null || fisik < 0){
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: const Text('Stok fisik tidak boleh minus'), backgroundColor: Colors.red.shade700));
+            return;
+          }
+          try{
+            await ref.read(localDatabaseProvider).stockMutationDao.catatOpname(productId: pid!, stokFisik: fisik, refNo: 'OPN-${tgl.millisecondsSinceEpoch}', userId: 'owner-01', notes: notesC.text, date: tgl, newRack: rakC.text.isEmpty?null:rakC.text);
+            if(mounted) Navigator.pop(context);
+          }catch(e){
+            if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: ${'$e'.replaceFirst('Exception: ', '')}'), backgroundColor: Colors.red.shade700));
+          }
         }, child: const Text('Simpan Opname')),
       ])
     );
