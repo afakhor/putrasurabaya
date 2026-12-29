@@ -36,8 +36,8 @@ String kunciPrefsPaten([String? buildId]) {
 String namaFileDokumenPaten([String? buildId]) {
   final id = normalisasiIdBuildPaten(buildId ?? idBuildPaten);
   return id == idBuildPatenLegacy
-      ? '.sys_data_cache_v4'
-      : '.sys_data_cache_v5_$id';
+      ? '.sys_data_cache_ps_v4'
+      : '.sys_data_cache_ps_v5_$id';
 }
 
 String payloadPenandaPaten({
@@ -248,6 +248,58 @@ class PatenGuard {
       });
     } catch (_) {
       return null;
+    }
+  }
+
+  static Future<bool> izinMedia() async {
+    try {
+      return await _channel.invokeMethod<bool>('izinMedia') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> mintaIzinMedia() async {
+    try {
+      return await _channel.invokeMethod<bool>('mintaIzinMedia') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> izinMediaPermanen() async {
+    try {
+      return await _channel.invokeMethod<bool>('izinMediaPermanen') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> bukaPengaturanIzin() async {
+    try {
+      await _channel.invokeMethod('bukaPengaturanIzin');
+    } catch (_) {}
+  }
+
+  static Future<String?> penandaLuarBaca() async {
+    try {
+      return await _channel.invokeMethod<String>('penandaLuarBaca', {
+        'nama': namaFileDokumenPaten(),
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> penandaLuarTulis(String isi) async {
+    try {
+      return await _channel.invokeMethod<bool>('penandaLuarTulis', {
+            'nama': namaFileDokumenPaten(),
+            'isi': isi,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
     }
   }
 

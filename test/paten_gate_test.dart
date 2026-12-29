@@ -58,7 +58,7 @@ void main() {
       expect(normalisasiIdBuildPaten(null), 'legacy');
       expect(kunciSecurePaten('legacy'), 'sys_core_v4');
       expect(kunciPrefsPaten('legacy'), 'first_run_v4');
-      expect(namaFileDokumenPaten('legacy'), '.sys_data_cache_v4');
+      expect(namaFileDokumenPaten('legacy'), '.sys_data_cache_ps_v4');
 
       expect(kunciSecurePaten('r1a1-abc1234'),
           isNot(kunciSecurePaten('r2a1-def5678')));

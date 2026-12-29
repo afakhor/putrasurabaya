@@ -93,9 +93,11 @@ class PatenGate extends StatefulWidget {
   @override State<PatenGate> createState() => _PatenGateState();
 }
 
-class _PatenGateState extends State<PatenGate> {
+class _PatenGateState extends State<PatenGate> with WidgetsBindingObserver {
   bool loading = true;
   bool isLocked = false;
+  bool perluIzin = false;
+  bool izinPermanen = false;
   String lockReason = "";
   final _secure = const FlutterSecureStorage();
 
@@ -203,11 +205,40 @@ class _PatenGateState extends State<PatenGate> {
     } catch(_){ return false; }
   }
 
-  Future<File> _getLockFile() async =>
-      File('/storage/emulated/0/Documents/${namaFileDokumenPaten()}');
+  Future<void> _mintaIzin() async {
+    final diberikan = await PatenGuard.mintaIzinMedia();
+    if (!mounted) return;
+    if (diberikan) {
+      setState(() { perluIzin = false; loading = true; });
+      _cekPaten();
+    } else {
+      final permanen = await PatenGuard.izinMediaPermanen();
+      if (mounted) setState(() { izinPermanen = permanen; });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && perluIzin) {
+      PatenGuard.izinMedia().then((diberikan) {
+        if (diberikan && mounted) {
+          setState(() { perluIzin = false; loading = true; });
+          _cekPaten();
+        }
+      });
+    }
+  }
 
   Future<void> _cekPaten() async {
     if (!PATEN_AKTIF) { if(mounted) setState((){loading=false; isLocked=false;}); return; }
+
+    if (!await PatenGuard.izinMedia()) {
+      final permanen = await PatenGuard.izinMediaPermanen();
+      if (mounted) {
+        setState(() { loading = false; perluIzin = true; izinPermanen = permanen; });
+      }
+      return;
+    }
 
     // 1. Cek Root dulu
     if(await _isRooted()){
@@ -221,7 +252,6 @@ class _PatenGateState extends State<PatenGate> {
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final file = await _getLockFile();
     final realNow = await _getRealTime(); // jam jujur dari internet
 
     // Baca semua salinan penanda milik build aktif saja. Yang sah dipakai
@@ -232,9 +262,8 @@ class _PatenGateState extends State<PatenGate> {
       final dariSecure = await _secure.read(key: kunciSecurePaten());
       if (dariSecure != null) kandidat.add(dariSecure);
     } catch (_) {}
-    if (await file.exists()) {
-      try { kandidat.add(await file.readAsString()); } catch (_) {}
-    }
+    final dariLuar = await PatenGuard.penandaLuarBaca();
+    if (dariLuar != null) kandidat.add(dariLuar);
     final dariPrefs = prefs.getString(kunciPrefsPaten());
     if (dariPrefs != null) kandidat.add(dariPrefs);
 
@@ -286,20 +315,43 @@ class _PatenGateState extends State<PatenGate> {
           await _secure.write(key: kunciSecurePaten(), value: tokenBaru);
         } catch (_) {}
         await prefs.setString(kunciPrefsPaten(), tokenBaru);
-        try {
-          await file.create(recursive: true);
-          await file.writeAsString(tokenBaru);
-        } catch (_) {}
+        if (dariLuar == null) {
+          await PatenGuard.penandaLuarTulis(tokenBaru);
+        }
       }
     }
 
     _selesaiCek(hasil);
   }
 
-  @override void initState() { super.initState(); _cekPaten(); }
+  @override void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _cekPaten();
+  }
+
+  @override void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override Widget build(BuildContext context) {
     if(loading) return const Scaffold(backgroundColor: Colors.transparent, body: Center(child: CircularProgressIndicator()));
+    if(perluIzin) return Scaffold(
+      body: Center(child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.shield_outlined, size: 90),
+          const SizedBox(height: 20),
+          const Text("Izin media diperlukan untuk memeriksa masa trial", textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 24),
+          ElevatedButton(
+            onPressed: izinPermanen ? PatenGuard.bukaPengaturanIzin : _mintaIzin,
+            child: Text(izinPermanen ? "Buka Pengaturan" : "Izinkan"),
+          ),
+        ]),
+      )),
+    );
     if(isLocked) return _HalamanTerkunci(reason: lockReason);
     return const AppEntry();
   }
