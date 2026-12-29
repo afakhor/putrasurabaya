@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../core/database/local_database.dart';
 import '../../../../core/utils/config.dart' as app_config;
 import '../../../../core/utils/format_rupiah.dart';
+import '../../../../core/utils/slowfast.dart';
 import 'master_fab_perkakas.dart';
 import 'draft_kilat_sheet.dart'; // [DRAFT-KILAT] input cepat di FAB katalog
 import '../../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP
@@ -257,6 +258,32 @@ class _ProductPageState extends ConsumerState<ProductPage> {
     return hasil;
   }
 
+  Widget _slowFast(ProductData p) {
+    final db = ref.read(localDatabaseProvider);
+    return FutureBuilder(
+      future: (db.select(db.stockMutations)..where((t) => t.productId.equals(p.id))).get(),
+      builder: (ctx, snap) {
+        final muts = snap.data ?? const [];
+        final sf = hitungSlowFast(stokKini: p.stock, mutasi: [
+          for (final m in muts) (type: m.type, quantity: m.quantity, stockAfter: m.stockAfter, date: m.date)
+        ]);
+        final warna = sf.kelas == 'Fast Moving' ? Colors.green : sf.kelas == 'Slow Moving' ? Colors.orange : Colors.red;
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(color: warna, borderRadius: BorderRadius.circular(8)),
+              child: Text(sf.kelas, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Terjual 30 hari ${sf.terjual30.toStringAsFixed(sf.terjual30 % 1 == 0 ? 0 : 1)} ${p.unit} • Turnover ${sf.turnover.toStringAsFixed(2)}x • Stok cukup ${sf.daysOfStock == null ? '-' : '${sf.daysOfStock!.toStringAsFixed(0)} hari'}', style: const TextStyle(fontSize: 12))),
+          ]),
+        );
+      },
+    );
+  }
+
   Widget _kotakInfoLog(List<ProductData> semua, [Map<String, InfoPaket> infoPaket = const {}]) {
     final terpilih = semua.where((p) => p.id == _terpilihId).firstOrNull;
     if (_mode == null && terpilih == null) return const SizedBox.shrink();
@@ -309,6 +336,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                         'HPP ${formatRupiah(terpilih.buyPrice)}')
               else
                 const Text('Belum pilih barang — tap barang di katalog untuk menyaring log.'),
+              if (terpilih != null) _slowFast(terpilih),
               if (terpilih != null && !widget.salesman)
                 Row(children: [
                   TextButton(
@@ -435,22 +463,22 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   Expanded(child: Padding(padding: const EdgeInsets.all(8), child: Row(children: [
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                      Text('SKU:${p.code?? '-'}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('SKU:\n${p.code?? '-'}', maxLines: 2, style: const TextStyle(fontSize: 11, color: Colors.grey))),
                       Text('Rak:${p.rackLocation?? '-'}', style: const TextStyle(fontSize: 12)),
                       const Divider(height: 8),
-                      Text(infoPaket[p.id] != null ? 'Bisa: ${infoPaket[p.id]!.bisaPaket} paket' : 'Sisa: ${p.stock.toInt()} ${p.unit}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green)),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(infoPaket[p.id] != null ? 'Bisa:\n${infoPaket[p.id]!.bisaPaket} paket' : 'Sisa:\n${p.stock.toInt()} ${p.unit}', maxLines: 2, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: p.stock < 0 ? Colors.red : Colors.green))),
                     ])),
                     Container(width: 1, color: Colors.grey.shade300, margin: const EdgeInsets.symmetric(horizontal: 6)),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       if (!widget.salesman) ...[
                         Text(infoPaket[p.id] != null ? 'HPP RESEP' : 'HPP', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                        Text(formatRupiah(infoPaket[p.id]?.hppResep ?? p.buyPrice), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.orange)),
+                        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(formatRupiah(infoPaket[p.id]?.hppResep ?? p.buyPrice), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.orange))),
                         const SizedBox(height: 4),
                       ],
                       const Text('JUAL', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                      Text(formatRupiah(p.sellPriceGeneral > 0? p.sellPriceGeneral : p.sellPrice), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(formatRupiah(p.sellPriceGeneral > 0? p.sellPriceGeneral : p.sellPrice), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green))),
                       const Divider(height: 6),
-                      Text('T3: ${formatRupiah(p.sellPriceTier3)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.purple)),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('T3:\n${formatRupiah(p.sellPriceTier3)}', maxLines: 2, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple))),
                     ])),
                   ]))),
                 ]));
