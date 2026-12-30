@@ -83,11 +83,9 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
         t?.minute ?? _tgl.minute));
   }
 
-  Future<void> _simpanSemua(
-      List<ProductData> produk, Set<String> idPaket) async {
+  Future<void> _simpanSemua(List<ProductData> produk) async {
     final baris = <ProductData>[];
     for (final p in produk) {
-      if (idPaket.contains(p.id)) continue;
       final fisik = _fisikNilai(p.id);
       if (fisik == null) continue;
       final rak = _rakC[p.id]?.text.trim() ?? '';
@@ -111,10 +109,8 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
           content: Text('Belum ada baris selisih untuk disimpan')));
       return;
     }
-    final ringkas = ringkasanSesiOpname([
-      for (final p in produk)
-        if (!idPaket.contains(p.id)) _hitung(p),
-    ]);
+    final ringkas =
+        ringkasanSesiOpname([for (final p in produk) _hitung(p)]);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -251,28 +247,20 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
             stream: db.stockMutationDao.watchAllStockMutations(),
             builder: (context, snapMutasi) {
               final mutasi = snapMutasi.data ?? const <StockCardItemData>[];
-              return StreamBuilder<List<ProductBundleItemData>>(
-                stream: db.select(db.productBundleItems).watch(),
-                builder: (context, snapResep) {
-                  final idPaket = (snapResep.data ?? const [])
-                      .map((r) => r.bundleProductId)
-                      .toSet();
-                  if (snapProduk.connectionState == ConnectionState.waiting &&
-                      produk.isEmpty) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return Column(children: [
-                    _tabBar(),
-                    Expanded(
-                      child: _tab == 'sesi'
-                          ? _sesi(produk, idPaket)
-                          : _tab == 'riwayat'
-                              ? _riwayat(mutasi)
-                              : _lama(produk, mutasi, idPaket),
-                    ),
-                  ]);
-                },
-              );
+              if (snapProduk.connectionState == ConnectionState.waiting &&
+                  produk.isEmpty) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              return Column(children: [
+                _tabBar(),
+                Expanded(
+                  child: _tab == 'sesi'
+                      ? _sesi(produk)
+                      : _tab == 'riwayat'
+                          ? _riwayat(mutasi)
+                          : _lama(produk, mutasi),
+                ),
+              ]);
             },
           );
         },
@@ -304,10 +292,9 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
     );
   }
 
-  Widget _sesi(List<ProductData> produk, Set<String> idPaket) {
-    final bukanPaket = produk.where((p) => !idPaket.contains(p.id)).toList();
+  Widget _sesi(List<ProductData> produk) {
     final ringkas =
-        ringkasanSesiOpname([for (final p in bukanPaket) _hitung(p)]);
+        ringkasanSesiOpname([for (final p in produk) _hitung(p)]);
     final raks = <String>{
       for (final p in produk)
         if ((p.rackLocation ?? '').trim().isNotEmpty) p.rackLocation!.trim(),
@@ -331,7 +318,6 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
         return false;
       }
       if (_status != 'Semua') {
-        if (idPaket.contains(p.id)) return false;
         final h = _hitung(p);
         if (_status == 'Belum dihitung' && h.sudahDihitung) return false;
         if (_status == 'Cocok' && !h.cocok) return false;
@@ -431,7 +417,7 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                 itemCount: tampil.length,
                 itemBuilder: (context, i) =>
-                    _baris(tampil[i], idPaket.contains(tampil[i].id)),
+                    _baris(tampil[i]),
               ),
       ),
       SafeArea(
@@ -467,7 +453,7 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
                     backgroundColor: Colors.orange.shade800,
                     foregroundColor: Colors.white),
                 onPressed:
-                    _menyimpan ? null : () => _simpanSemua(produk, idPaket),
+                    _menyimpan ? null : () => _simpanSemua(produk),
                 icon: const Icon(Icons.save_rounded),
                 label: Text(_menyimpan ? 'MENYIMPAN...' : 'SIMPAN SEMUA OPNAME',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -479,19 +465,7 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
     ]);
   }
 
-  Widget _baris(ProductData p, bool paket) {
-    if (paket) {
-      return Card(
-        child: ListTile(
-          leading: Icon(Icons.precision_manufacturing_rounded,
-              color: Colors.purple.shade700),
-          title: Text('${p.name}  [PAKET]',
-              style: const TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text(
-              '${p.code ?? '-'} • Paket tidak diopname; hitung bahan isinya'),
-        ),
-      );
-    }
+  Widget _baris(ProductData p) {
     final h = _hitung(p);
     final awal = _stokSaatKetik[p.id];
     final berubah = h.sudahDihitung && awal != null && awal != p.stock;
@@ -654,11 +628,10 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
     );
   }
 
-  Widget _lama(List<ProductData> produk, List<StockCardItemData> mutasi,
-      Set<String> idPaket) {
+  Widget _lama(List<ProductData> produk, List<StockCardItemData> mutasi) {
     final terakhir = <String, DateTime?>{};
     for (final p in produk) {
-      if (!idPaket.contains(p.id)) terakhir[p.id] = null;
+      terakhir[p.id] = null;
     }
     for (final e in mutasi) {
       if (e.mutation.type != 'opname') continue;

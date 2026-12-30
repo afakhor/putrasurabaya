@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/local_database.dart';
-import '../../../../core/database/daos/paket_rakit_dao.dart'; // [PAKET-RAKIT]
 import '../../../../core/utils/format_rupiah.dart';
 import 'kartu_stock_page.dart';
 
@@ -80,23 +79,17 @@ class _MasterState extends ConsumerState<PersediaanStockBarangPage> {
 
             if(filtered.isEmpty) return const Center(child: Text('Barang tidak ada, tambah dulu'));
 
-            // [PAKET-RAKIT] Paket ditandai PAKET + bisa berapa paket.
-            return FutureBuilder<Map<String, InfoPaket>>(
-              future: db.paketRakitDao.infoSemuaPaket(list),
-              builder: (ctxInfo, snapInfo) {
-            final infoPaket = snapInfo.data ?? const <String, InfoPaket>{};
             return ListView.builder(
               padding: const EdgeInsets.fromLTRB(12,0,12,90),
               itemCount: filtered.length,
               itemBuilder: (c,i){
                 final ProductData p = filtered[i]; // FIX: Explicit
-                final info = infoPaket[p.id];
-                Color sc = info != null ? Colors.purple.shade700 : (p.stock<=0? Colors.red : p.stock<=p.minStock? Colors.orange : const Color(0xFF00A65A));
+                Color sc = (p.stock<=0? Colors.red : p.stock<=p.minStock? Colors.orange : const Color(0xFF00A65A));
                 return Card(
                   child: ListTile(
                     leading: CircleAvatar(backgroundColor: sc.withOpacity(0.15), child: Icon(Icons.handyman, color: sc)),
-                    title: Text(info != null ? '${p.name}  [PAKET]' : p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize:13)),
-                    subtitle: Text(info != null ? 'SKU:${p.code} • ${info.teksBisaPaket} • HPP resep:${formatRupiah(info.hppResep)} • Kat:${p.categoryId??'-'}' : 'SKU:${p.code} • ${p.stock} ${p.unit} • Rak:${p.rackLocation??'-'} • HPP:${formatRupiah(p.buyPrice)} • Kat:${p.categoryId??'-'}'),
+                    title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize:13)),
+                    subtitle: Text('SKU:${p.code} • ${p.stock} ${p.unit} • Rak:${p.rackLocation??'-'} • HPP:${formatRupiah(p.buyPrice)} • Kat:${p.categoryId??'-'}'),
                     trailing: widget.isPickMode? const Icon(Icons.chevron_right) : PopupMenuButton(
                       onSelected: (v) async {
                         if(v=='kartu') Navigator.push(context, MaterialPageRoute(builder: (_)=> KartuStockPage(productId: p.id)));
@@ -112,8 +105,6 @@ class _MasterState extends ConsumerState<PersediaanStockBarangPage> {
                   )
                 );
               }
-            );
-              },
             );
           },
           loading: ()=> const Center(child: CircularProgressIndicator()),

@@ -9,7 +9,6 @@ import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
 import 'package:ud_putra_kasir/core/utils/dashboard_salesman.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
-import 'package:ud_putra_kasir/core/utils/paket_rakit.dart';
 import 'package:ud_putra_kasir/core/utils/pembagian_customer.dart';
 import 'package:ud_putra_kasir/features/auth/salesman_policy.dart';
 import 'package:ud_putra_kasir/features/auth/superuser/product/product_page.dart';
@@ -39,7 +38,6 @@ class SalesmanDashboard extends ConsumerStatefulWidget {
 class _Data {
   final List<TransactionData> txSaya;
   final List<ProductData> produk;
-  final Map<String, List<ProductBundleItemData>> resep;
   final Map<String, double> qtySaya30;
   final Map<String, double> qtyTeam30;
   final List<ReceivableData> piutangSaya;
@@ -47,7 +45,7 @@ class _Data {
   final List<CustomerData> pengajuanCustomer;
   final List<SalesOrderData> pesananSaya;
   final double target;
-  const _Data(this.txSaya, this.produk, this.resep, this.qtySaya30,
+  const _Data(this.txSaya, this.produk, this.qtySaya30,
       this.qtyTeam30, this.piutangSaya, this.customerSaya,
       this.pengajuanCustomer, this.pesananSaya, this.target);
 }
@@ -152,7 +150,6 @@ class _State extends ConsumerState<SalesmanDashboard> {
     final produk = (await db.select(db.products).get())
         .where((p) => p.statusActive.toLowerCase() != 'nonaktif')
         .toList();
-    final bundle = await db.select(db.productBundleItems).get();
     final piutang = await db.select(db.receivables).get();
     final customer = await db.select(db.customers).get();
     final pesanan = await db.select(db.salesOrders).get();
@@ -173,11 +170,6 @@ class _State extends ConsumerState<SalesmanDashboard> {
       if (tx.salesId == uid) {
         qtySaya[item.productId] = (qtySaya[item.productId] ?? 0) + qty;
       }
-    }
-
-    final resep = <String, List<ProductBundleItemData>>{};
-    for (final b in bundle) {
-      resep.putIfAbsent(b.bundleProductId, () => []).add(b);
     }
 
     final piutangSaya =
@@ -205,25 +197,21 @@ class _State extends ConsumerState<SalesmanDashboard> {
         .toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-    return _Data(txSaya, produk, resep, qtySaya, qtyTeam, piutangSaya,
+    return _Data(txSaya, produk, qtySaya, qtyTeam, piutangSaya,
         customerSaya, pengajuanCustomer, pesananSaya,
         saya?.targetOmsetBulan ?? 0);
   }
 
-  double _stokTampil(_Data d, ProductData p) {
-    final resep = d.resep[p.id];
-    if (resep == null || resep.isEmpty) return p.stock;
-    final byId = {for (final x in d.produk) x.id: x};
-    return bisaBerapaPaket([
-      for (final r in resep)
-        BahanPaket(
-          productId: r.componentProductId,
-          nama: byId[r.componentProductId]?.name ?? '',
-          qtyPerPaket: r.qtyPerBundle,
-          hppMa: 0,
-          stok: byId[r.componentProductId]?.stock ?? 0,
-        ),
-    ]).toDouble();
+  double _stokTampil(_Data d, ProductData p) => p.stock;
+
+  String _teksAngka(double nilai) {
+    if (nilai == nilai.roundToDouble()) return nilai.toInt().toString();
+    var teks = nilai.toStringAsFixed(2);
+    while (teks.endsWith('0')) {
+      teks = teks.substring(0, teks.length - 1);
+    }
+    if (teks.endsWith('.')) teks = teks.substring(0, teks.length - 1);
+    return teks.replaceAll('.', ',');
   }
 
   void _sheet(String judul, Widget isi) {
@@ -1568,7 +1556,7 @@ class _BuatPesananSheetState extends ConsumerState<_BuatPesananSheet> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(p.name, style: _kecilBold),
                       subtitle: Text(
-                          'Stok ${teksAngkaPaket(p.stock)} ${p.unit} · ${formatRupiah(_hargaTier(p).harga)}',
+                          'Stok ${_teksAngka(p.stock)} ${p.unit} · ${formatRupiah(_hargaTier(p).harga)}',
                           style: _kecil),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1584,7 +1572,7 @@ class _BuatPesananSheetState extends ConsumerState<_BuatPesananSheet> {
                               }
                             }),
                           ),
-                          Text(teksAngkaPaket(_qty[p.id] ?? 0),
+                          Text(_teksAngka(_qty[p.id] ?? 0),
                               style: _kecilBold),
                           IconButton(
                             icon: const Icon(Icons.add_circle_outline),

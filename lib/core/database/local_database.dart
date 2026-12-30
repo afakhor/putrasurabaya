@@ -25,7 +25,6 @@ import 'daos/payables_dao.dart';
 import 'daos/receivables_dao.dart';
 import 'daos/stock_mutation_dao.dart';
 import 'daos/paket_rakit_dao.dart'; // [PAKET-RAKIT]
-import '../utils/paket_rakit.dart'; // [PAKET-RAKIT] hitung resep
 import 'daos/audit_log_dao.dart';
 import 'daos/transaction_dao.dart';
 import 'daos/report_dao.dart';
@@ -155,69 +154,29 @@ class LocalDatabase extends _$LocalDatabase {
   Future<void> prosesTransaksiPenyimpanan({required TransactionsCompanion dataTransaksi, required List<TransactionItemsCompanion> itemTransaksi}) async {
     await _pastikanCompanionTerbuka(date: dataTransaksi.date, createdAt: dataTransaksi.createdAt, aksi: 'Faktur customer'); // [CERMIN-LABA]
     await transaction(() async {
-      // [PAKET-RAKIT] Baris paket tetap satu baris faktur, tetapi stok
-      // yang keluar adalah item isinya per resep. Kecukupan SEMUA
-      // baris dicek dulu sebelum mutasi apa pun (atomik).
-      final resepPerBaris = <int, List<BahanPaket>>{};
+      // [STOK-TIDAK-MINUS] Kecukupan semua baris (digabung per
+      // barang) dicek sebelum mutasi apa pun; stok hasil penjualan
+      // tidak pernah negatif.
       final kebutuhan = <String, double>{};
-      for (var i = 0; i < itemTransaksi.length; i++) {
-        final item = itemTransaksi[i];
+      for (final item in itemTransaksi) {
         final qtyDasar = item.quantity.value * item.conversionFactor.value;
-        final bahan = await paketRakitDao.resepPaket(item.productId.value);
-        if (bahan.isEmpty) {
-          kebutuhan[item.productId.value] =
-              (kebutuhan[item.productId.value] ?? 0) + qtyDasar;
-        } else {
-          resepPerBaris[i] = bahan;
-          for (final b in bahan) {
-            kebutuhan[b.productId] =
-                (kebutuhan[b.productId] ?? 0) + b.qtyPerPaket * qtyDasar;
-          }
-        }
+        kebutuhan[item.productId.value] =
+            (kebutuhan[item.productId.value] ?? 0) + qtyDasar;
       }
-      // [STOK-NIPIS] Paket tidak dijual bila ada bahan isi yang
-      // stoknya nipis (sisa <= minimum), walau bisa-paket masih ada.
-      for (final e in resepPerBaris.entries) {
-        final nipis = bahanNipisPaket(e.value);
-        if (nipis.isNotEmpty) {
-          final paket =
-              await productDao.getProductById(itemTransaksi[e.key].productId.value);
-          final b = nipis.first;
-          throw Exception(
-              'Paket ${paket?.name ?? ''} tidak bisa dijual: bahan ${b.nama} stok nipis, sisa ${_qtyPaketTeks(b.stok)} ${b.satuan} (minimum ${_qtyPaketTeks(b.minStock)} ${b.satuan})');
-        }
-      }
-      // [STOK-TIDAK-MINUS] Kecukupan semua baris (barang biasa dan
-      // bahan paket, digabung per barang) dicek sebelum mutasi apa
-      // pun; stok hasil penjualan tidak pernah negatif.
       for (final e in kebutuhan.entries) {
         final prod = await productDao.getProductById(e.key);
         if (prod == null) continue;
         if (prod.stock + 1e-9 < e.value) {
           throw Exception(
-              'Stok ${prod.name} tidak cukup: butuh ${_qtyPaketTeks(e.value)} ${prod.unit}, sisa ${_qtyPaketTeks(prod.stock)} ${prod.unit}');
+              'Stok ${prod.name} tidak cukup: butuh ${_qtyTeks(e.value)} ${prod.unit}, sisa ${_qtyTeks(prod.stock)} ${prod.unit}');
         }
       }
       await into(transactions).insert(dataTransaksi);
       String custName = 'Umum'; String? custId = dataTransaksi.customerId.value;
       if(custId!= null){ final c = await (select(customers)..where((t)=> t.id.equals(custId))).getSingleOrNull(); if(c!= null) custName = c.name; }
-      for (var i = 0; i < itemTransaksi.length; i++) {
-        final item = itemTransaksi[i];
-        final bahan = resepPerBaris[i];
-        if (bahan == null) {
-          await into(transactionItems).insert(item);
-          await stockMutationDao.catatPenjualanDirect(productId: item.productId.value, qty: item.quantity.value * item.conversionFactor.value, refNo: dataTransaksi.invoiceNo.value, userId: dataTransaksi.salesId.value?? 'kasir-01', customerName: custName, paymentStatus: dataTransaksi.status.value.toUpperCase(), tier: item.selectedTier.value, hargaJual: item.appliedTierPrice.value, total: item.subtotal.value);
-        } else {
-          // [PAKET-RAKIT] HPP baris = HPP resep saat transaksi; stok
-          // baris paket tidak berkurang, bahan yang keluar per resep.
-          final qtyDasar = item.quantity.value * item.conversionFactor.value;
-          final hppResep = await paketRakitDao.sinkronHppPaket(item.productId.value);
-          await into(transactionItems).insert(item.copyWith(buyPriceAtTransaction: Value(hppResep)));
-          final paket = await productDao.getProductById(item.productId.value);
-          for (final b in bahan) {
-            await stockMutationDao.catatPenjualanDirect(productId: b.productId, qty: b.qtyPerPaket * qtyDasar, refNo: dataTransaksi.invoiceNo.value, userId: dataTransaksi.salesId.value ?? 'kasir-01', customerName: custName, paymentStatus: dataTransaksi.status.value.toUpperCase(), notes: 'Paket Rakit: ${paket?.name ?? item.productId.value} x${_qtyPaketTeks(qtyDasar)} (${_qtyPaketTeks(b.qtyPerPaket)} per paket)');
-          }
-        }
+      for (final item in itemTransaksi) {
+        await into(transactionItems).insert(item);
+        await stockMutationDao.catatPenjualanDirect(productId: item.productId.value, qty: item.quantity.value * item.conversionFactor.value, refNo: dataTransaksi.invoiceNo.value, userId: dataTransaksi.salesId.value?? 'kasir-01', customerName: custName, paymentStatus: dataTransaksi.status.value.toUpperCase(), tier: item.selectedTier.value, hargaJual: item.appliedTierPrice.value, total: item.subtotal.value);
       }
       if (dataTransaksi.remainingDebt.value > 0 && custId!= null) {
         final now = DateTime.now();
@@ -236,23 +195,7 @@ class LocalDatabase extends _$LocalDatabase {
       // Faktor 1 = perilaku persis seperti dulu.
       for (final item in itemPembelian) {
         await into(purchaseItems).insert(item);
-        // [PAKET-RAKIT] Kulak paket: baris kulak tetap satu baris paket,
-        // stok item isi yang masuk per resep. Harga beli paket dibagi ke
-        // bahan proporsional menurut nilai resep, HPP MA tiap bahan
-        // diperbarui lewat jalur lama. Barang biasa persis seperti dulu.
-        final bahan = await paketRakitDao.resepPaket(item.productId.value);
-        if (bahan.isEmpty) {
-          await stockMutationDao.catatMasukDirect(productId: item.productId.value, qtyMasuk: item.quantity.value * item.conversionFactor.value, hargaBeliPerPcs: item.conversionFactor.value > 0 ? item.buyPrice.value / item.conversionFactor.value : item.buyPrice.value, refNo: dataPembelian.invoiceNo.value, userId: dataPembelian.userId.value);
-        } else {
-          final qtyDasar = item.quantity.value * item.conversionFactor.value;
-          final hargaPerPaket = item.conversionFactor.value > 0 ? item.buyPrice.value / item.conversionFactor.value : item.buyPrice.value;
-          final distribusi = distribusiHargaKulakPaket(hargaBeliPerPaket: hargaPerPaket, bahan: bahan);
-          final paket = await productDao.getProductById(item.productId.value);
-          for (var j = 0; j < bahan.length; j++) {
-            await stockMutationDao.catatMasukDirect(productId: bahan[j].productId, qtyMasuk: bahan[j].qtyPerPaket * qtyDasar, hargaBeliPerPcs: distribusi[j], refNo: dataPembelian.invoiceNo.value, userId: dataPembelian.userId.value, notes: 'Paket Rakit kulak: ${paket?.name ?? item.productId.value} x${_qtyPaketTeks(qtyDasar)} (${_qtyPaketTeks(bahan[j].qtyPerPaket)} per paket)');
-          }
-          await paketRakitDao.sinkronHppPaket(item.productId.value);
-        }
+        await stockMutationDao.catatMasukDirect(productId: item.productId.value, qtyMasuk: item.quantity.value * item.conversionFactor.value, hargaBeliPerPcs: item.conversionFactor.value > 0 ? item.buyPrice.value / item.conversionFactor.value : item.buyPrice.value, refNo: dataPembelian.invoiceNo.value, userId: dataPembelian.userId.value);
       }
       if (dataPembelian.debtAmount.value > 0) { final sup = await (select(suppliers)..where((t)=> t.id.equals(dataPembelian.supplierId.value))).getSingleOrNull(); await into(payables).insert(PayablesCompanion.insert(id: 'PY-${dataPembelian.id.value}', purchaseId: Value(dataPembelian.id.value), supplierId: Value(dataPembelian.supplierId.value), supplierName: Value(sup?.name), totalAmount: Value(dataPembelian.totalAmount.value), amount: Value(dataPembelian.totalAmount.value), paidAmount: Value(dataPembelian.paidAmount.value), remainingAmount: Value(dataPembelian.debtAmount.value), remaining: Value(dataPembelian.debtAmount.value), dueDate: Value(dataPembelian.dueDate.value?? DateTime.now().add(const Duration(days: 30))), status: const Value('belum_lunas'))); }
     });
@@ -285,6 +228,6 @@ final localDatabaseProvider = Provider<LocalDatabase>((ref) { final db = LocalDa
 final allProductsStreamProvider = StreamProvider<List<ProductData>>((ref) { final db = ref.watch(localDatabaseProvider); return db.productDao.watchActiveProducts(); });
 final productsStreamProvider = allProductsStreamProvider;
 final activeProductsStreamProvider = allProductsStreamProvider;
-/// [PAKET-RAKIT] Teks qty ringkas: 6 -> "6", 1.5 -> "1,5".
-String _qtyPaketTeks(double v) =>
+/// Teks qty ringkas: 6 -> "6", 1.5 -> "1,5".
+String _qtyTeks(double v) =>
     v == v.roundToDouble() ? v.toInt().toString() : v.toString().replaceAll('.', ',');

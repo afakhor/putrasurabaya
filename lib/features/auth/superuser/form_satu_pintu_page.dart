@@ -20,7 +20,6 @@ import '../../../core/database/local_database.dart';
 import '../../../core/security/paten_guard.dart';
 import '../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP di samping harga
 import '../../../core/utils/pembagian_customer.dart'; // [TB-LEVEL] label customer
-import '../../../core/database/daos/paket_rakit_dao.dart'; // [PAKET-RAKIT] info paket
 import 'widgets/sheet_bayar_kalender.dart'; // [BAYAR-KALENDER] metode DP
 
 enum _Mode { barang, fakturCustomer, supplier, mutasi }
@@ -416,49 +415,19 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                         ]),
                       );
                     }
-                    // [PAKET-RAKIT] Paket tampil dengan tanda PAKET dan
-                    // stok bisa-berapa-paket dari bahan terkecil; HPP-nya
-                    // HPP resep. Barang biasa persis seperti dulu.
-                    return FutureBuilder<Map<String, InfoPaket>>(
-                      future: _db.paketRakitDao.infoSemuaPaket(semua),
-                      builder: (c, snapInfo) {
-                        final infoPaket = snapInfo.data ?? const {};
-                        return ListView.builder(
-                          itemCount: list.length,
-                          itemBuilder: (c, i) {
-                            final p = list[i];
-                            final info = infoPaket[p.id];
-                            return ListTile(
-                              dense: true,
-                              title: Row(children: [
-                                Flexible(
-                                    child: Text(p.name,
-                                        style: const TextStyle(fontSize: 13),
-                                        overflow: TextOverflow.ellipsis)),
-                                if (info != null) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 5, vertical: 1),
-                                    decoration: BoxDecoration(
-                                        color: Colors.purple.shade700,
-                                        borderRadius: BorderRadius.circular(4)),
-                                    child: const Text('PAKET',
-                                        style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.bold)),
-                                  ),
-                                ],
-                              ]),
-                              subtitle: Text(
-                                  info != null
-                                      ? '${p.code ?? '-'} • ${info.teksBisaPaket} • HPP resep ${_rp(info.hppResep)}'
-                                      : '${p.code ?? '-'} • Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
-                                  style: const TextStyle(fontSize: 11)),
-                              onTap: () => Navigator.pop(ctx, p),
-                            );
-                          },
+                    return ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (c, i) {
+                        final p = list[i];
+                        return ListTile(
+                          dense: true,
+                          title: Text(p.name,
+                              style: const TextStyle(fontSize: 13),
+                              overflow: TextOverflow.ellipsis),
+                          subtitle: Text(
+                              '${p.code ?? '-'} • Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
+                              style: const TextStyle(fontSize: 11)),
+                          onTap: () => Navigator.pop(ctx, p),
                         );
                       },
                     );
@@ -715,11 +684,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   Future<_Baris?> _dialogBaris(
       ProductData p, double hargaAwal, String labelHarga,
       {bool jual = true}) async {
-    // [PAKET-RAKIT] Paket: stok tampil bisa-berapa-paket; harga kulak
-    // awal mengikuti HPP resep terkini.
-    final infoPaket = await _db.paketRakitDao.infoPaket(p.id);
-    final hargaMulai =
-        (!jual && infoPaket != null) ? infoPaket.hppResep : hargaAwal;
+    final hargaMulai = hargaAwal;
     final satuanTambahan = await (_db.select(_db.productUnits)
           ..where((t) => t.productId.equals(p.id)))
         .get();
@@ -756,10 +721,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         builder: (ctx, setD) => AlertDialog(
           title: Text(p.name, style: const TextStyle(fontSize: 14)),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-                infoPaket != null
-                    ? 'PAKET • Bisa ${infoPaket.bisaPaket} paket dari bahan${infoPaket.teksPembatas.isEmpty ? '' : ', ${infoPaket.teksPembatas}'} • HPP resep ${_rp(infoPaket.hppResep)}'
-                    : 'Stok sekarang: ${p.stock} ${p.unit}',
+            Text('Stok sekarang: ${p.stock} ${p.unit}',
                 style: const TextStyle(fontSize: 12, color: Colors.grey)),
             const SizedBox(height: 10),
             if (pilihan.length > 1) ...[
@@ -1474,13 +1436,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
             : '${p.name} • Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
         () async {
           final b = await _pilihBarang();
-          if (b != null && await _db.paketRakitDao.apakahPaket(b.id)) {
-            // [PAKET-RAKIT] Stok paket hidup di bahan isinya.
-            _pesan(
-                '${b.name} adalah paket; mutasi manual diarahkan ke item isinya. Jual/kulak paket lewat faktur.',
-                error: true);
-            return;
-          }
           if (b != null) {
             setState(() {
               _barangMutasi = b;

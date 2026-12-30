@@ -33,7 +33,6 @@ class _Data {
   final List<DebtPaymentData> payments;
   final List<ExpenseData> expenses;
   final List<ProductData> products;
-  final List<ProductBundleItemData> bundles;
   final List<StockMutationData> mutations;
   final List<ReceivableData> receivables;
   final List<PayableData> payables;
@@ -47,7 +46,6 @@ class _Data {
     required this.payments,
     required this.expenses,
     required this.products,
-    required this.bundles,
     required this.mutations,
     required this.receivables,
     required this.payables,
@@ -313,7 +311,6 @@ class _CerminLabaState extends ConsumerState<CerminLabaPage> {
 
     final end = range.endExclusive;
     final mutations = _mutationsByProduct(data);
-    final bundleIds = data.bundles.map((b) => b.bundleProductId).toSet();
     var nilaiStok = 0.0;
     var stokKritis = 0;
     for (final product in data.products) {
@@ -327,9 +324,7 @@ class _CerminLabaState extends ConsumerState<CerminLabaPage> {
       );
       final active =
           product.statusActive == 'aktif' || product.statusActive.isEmpty;
-      if (active &&
-          !bundleIds.contains(product.id) &&
-          product.createdAt.isBefore(end)) {
+      if (active && product.createdAt.isBefore(end)) {
         final stock = stokHistorisCermin(
           mutations: productMutations,
           currentStock: product.stock,
@@ -834,7 +829,6 @@ class _CerminLabaState extends ConsumerState<CerminLabaPage> {
       db.select(db.debtPayments).watch(),
       db.select(db.expenses).watch(),
       db.select(db.products).watch(),
-      db.select(db.productBundleItems).watch(),
       db.select(db.stockMutations).watch(),
       db.select(db.receivables).watch(),
       db.select(db.payables).watch(),
@@ -889,12 +883,11 @@ class _CerminLabaState extends ConsumerState<CerminLabaPage> {
             payments: values[3] as List<DebtPaymentData>,
             expenses: values[4] as List<ExpenseData>,
             products: values[5] as List<ProductData>,
-            bundles: values[6] as List<ProductBundleItemData>,
-            mutations: values[7] as List<StockMutationData>,
-            receivables: values[8] as List<ReceivableData>,
-            payables: values[9] as List<PayableData>,
-            audits: values[10] as List<AuditLogData>,
-            closings: values[11] as List<ClosingBookData>,
+            mutations: values[6] as List<StockMutationData>,
+            receivables: values[7] as List<ReceivableData>,
+            payables: values[8] as List<PayableData>,
+            audits: values[9] as List<AuditLogData>,
+            closings: values[10] as List<ClosingBookData>,
           );
           return ListView(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),

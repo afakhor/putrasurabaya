@@ -12,7 +12,6 @@ import '../../../../core/utils/slowfast.dart';
 import 'master_fab_perkakas.dart';
 import 'draft_kilat_sheet.dart'; // [DRAFT-KILAT] input cepat di FAB katalog
 import '../../../../core/utils/auto_persen.dart'; // [AUTO%] margin & BEP
-import '../../../../core/database/daos/paket_rakit_dao.dart'; // [PAKET-RAKIT] badge katalog
 import 'product_form_provider.dart';
 import '../stock/kartu_stock_page.dart';
 
@@ -169,8 +168,6 @@ class _ProductPageState extends ConsumerState<ProductPage> {
     final notifier = ref.read(productFormProvider.notifier);
     final db = ref.read(localDatabaseProvider);
     if (product!= null) {
-      // [PAKET-RAKIT] HPP paket = HPP resep terkini sebelum EDIT HARGA.
-      await db.paketRakitDao.sinkronHppPaket(product.id);
       final segar = await db.productDao.getProductById(product.id) ?? product;
       final units = await (db.select(db.productUnits)..where((t) => t.productId.equals(segar.id))).get();
       final variants = await (db.select(db.productVariants)..where((t) => t.productId.equals(segar.id))).get();
@@ -258,30 +255,9 @@ class _ProductPageState extends ConsumerState<ProductPage> {
     return hasil;
   }
 
-  Widget _slowFast(ProductData p, [InfoPaket? info]) {
+  Widget _slowFast(ProductData p) {
     final db = ref.read(localDatabaseProvider);
-    // [SLOWFAST-PAKET] Paket: terjual dari baris faktur customer
-    // (mutasi penjualan tercatat di bahan isi), stok kini =
-    // bisa-berapa-paket. Barang biasa persis seperti sebelumnya.
     Future<SlowFast> muat() async {
-      if (info != null) {
-        final rows = await (db.select(db.transactionItems).join([
-          innerJoin(db.transactions,
-              db.transactions.id.equalsExp(db.transactionItems.transactionId)),
-        ])..where(db.transactionItems.productId.equals(p.id))).get();
-        return hitungSlowFastPaket(
-          bisaPaket: info.bisaPaket.toDouble(),
-          penjualan: [
-            for (final r in rows)
-              (
-                qty: r.readTable(db.transactionItems).quantity *
-                    r.readTable(db.transactionItems).conversionFactor,
-                date: r.readTable(db.transactions).date,
-                status: r.readTable(db.transactions).status,
-              ),
-          ],
-        );
-      }
       final muts = await (db.select(db.stockMutations)
             ..where((t) => t.productId.equals(p.id)))
           .get();
@@ -313,7 +289,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
     );
   }
 
-  Widget _kotakInfoLog(List<ProductData> semua, [Map<String, InfoPaket> infoPaket = const {}]) {
+  Widget _kotakInfoLog(List<ProductData> semua) {
     final terpilih = semua.where((p) => p.id == _terpilihId).firstOrNull;
     if (_mode == null && terpilih == null) return const SizedBox.shrink();
     // [KATALOG-FAB] Info/log di panel bawah melayang (bisa digeser),
@@ -350,22 +326,16 @@ class _ProductPageState extends ConsumerState<ProductPage> {
               if (terpilih != null)
                 Text(widget.salesman
                     // [KATALOG-SALESMAN] info tanpa HPP.
-                    ? '${terpilih.name}${infoPaket[terpilih.id] != null ? ' [PAKET]' : ''} • SKU ${terpilih.code ?? '-'} • '
-                        '${infoPaket[terpilih.id] != null ? infoPaket[terpilih.id]!.teksBisaPaket : 'Stok ${terpilih.stock} ${terpilih.unit}'} • '
+                    ? '${terpilih.name} • SKU ${terpilih.code ?? '-'} • '
+                        'Stok ${terpilih.stock} ${terpilih.unit} • '
                         'Jual ${formatRupiah(terpilih.sellPriceGeneral > 0 ? terpilih.sellPriceGeneral : terpilih.sellPrice)}'
-                    : infoPaket[terpilih.id] != null
-                    // [PAKET-RAKIT] info paket: bisa berapa + HPP resep.
-                    ? '${terpilih.name} [PAKET] • SKU ${terpilih.code ?? '-'} • '
-                        '${infoPaket[terpilih.id]!.teksBisaPaket} • '
-                        'Jual ${formatRupiah(terpilih.sellPriceGeneral > 0 ? terpilih.sellPriceGeneral : terpilih.sellPrice)} • '
-                        'HPP resep ${formatRupiah(infoPaket[terpilih.id]!.hppResep)}'
                     : '${terpilih.name} • SKU ${terpilih.code ?? '-'} • '
                         'Stok ${terpilih.stock} ${terpilih.unit} • '
                         'Jual ${formatRupiah(terpilih.sellPriceGeneral > 0 ? terpilih.sellPriceGeneral : terpilih.sellPrice)} • '
                         'HPP ${formatRupiah(terpilih.buyPrice)}')
               else
                 const Text('Belum pilih barang — tap barang di katalog untuk menyaring log.'),
-              if (terpilih != null) _slowFast(terpilih, infoPaket[terpilih.id]),
+              if (terpilih != null) _slowFast(terpilih),
               if (terpilih != null && !widget.salesman)
                 Row(children: [
                   TextButton(
@@ -458,26 +428,12 @@ class _ProductPageState extends ConsumerState<ProductPage> {
         loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFF00A65A))),
         error: (e, s) => Center(child: Text('Error DB: $e')),
         data: (raw) {
-          // [PAKET-RAKIT] Info paket dimuat sekali untuk badge, stok
-          // bisa-berapa-paket, HPP resep, dan filter stok katalog.
-          return FutureBuilder<Map<String, InfoPaket>>(
-            future: ref.read(localDatabaseProvider).paketRakitDao.infoSemuaPaket(raw),
-            builder: (ctxInfo, snapInfo) {
-          final infoPaket = snapInfo.data ?? const <String, InfoPaket>{};
-          // [STOK-NIPIS] Nipis = sisa <= minimum. Paket nipis bila
-          // bisa-paket <= minimum atau ada bahan isi yang nipis
-          // (paket seperti itu tidak bisa dijual). Badge dan filter
+          // [STOK-NIPIS] Nipis = sisa <= minimum. Badge dan filter
           // memakai aturan yang sama persis.
-          bool nipis(ProductData p) {
-            final info = infoPaket[p.id];
-            if (info == null) return p.stock <= p.minStock;
-            return info.bisaPaket <= p.minStock ||
-                info.bahan.any((b) => b.stokNipis);
-          }
+          bool nipis(ProductData p) => p.stock <= p.minStock;
 
           var filtered = raw.where((p) {
-            final bisa = infoPaket[p.id]?.bisaPaket;
-            if (_filter == 'Stok Ada' && (bisa != null ? bisa <= 0 : p.stock <= 0)) return false;
+            if (_filter == 'Stok Ada' && p.stock <= 0) return false;
             if (_filter == 'Stok Nipis' && !nipis(p)) return false;
             if (query.isEmpty) return true;
             return p.name.toLowerCase().contains(query) || (p.code?? '').toLowerCase().contains(query);
@@ -498,7 +454,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   Stack(children: [
                     _imageOrText(p, asset),
                     if (!widget.salesman) Positioned(top: 6, right: 6, child: InkWell(onTap: () => _uploadImage(p), child: Container(padding: const EdgeInsets.all(5), decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.camera_alt, color: Colors.white, size: 14)))),
-                    Positioned(top: 6, left: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3), decoration: BoxDecoration(color: infoPaket[p.id] != null ? Colors.purple.shade700 : (p.stock <= p.minStock? Colors.red : Colors.green), borderRadius: BorderRadius.circular(6)), child: Text(infoPaket[p.id] != null ? 'PAKET • Bisa:${infoPaket[p.id]!.bisaPaket}' : 'Stok:${p.stock.toInt()}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)))),
+                    Positioned(top: 6, left: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3), decoration: BoxDecoration(color: (p.stock <= p.minStock? Colors.red : Colors.green), borderRadius: BorderRadius.circular(6)), child: Text('Stok:${p.stock.toInt()}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)))),
                     if (nipis(p)) Positioned(top: 30, left: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3), decoration: BoxDecoration(color: Colors.red.shade700, borderRadius: BorderRadius.circular(6)), child: const Text('Stok Nipis', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)))),
                   ]),
                   Expanded(child: Padding(padding: const EdgeInsets.all(8), child: Row(children: [
@@ -507,13 +463,13 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                       FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('SKU:\n${p.code?? '-'}', maxLines: 2, style: const TextStyle(fontSize: 11, color: Colors.grey))),
                       Text('Rak:${p.rackLocation?? '-'}', style: const TextStyle(fontSize: 12)),
                       const Divider(height: 8),
-                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(infoPaket[p.id] != null ? 'Bisa:\n${infoPaket[p.id]!.bisaPaket} paket' : 'Sisa:\n${p.stock.toInt()} ${p.unit}', maxLines: 2, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: nipis(p) ? Colors.red : Colors.green))),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Sisa:\n${p.stock.toInt()} ${p.unit}', maxLines: 2, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: nipis(p) ? Colors.red : Colors.green))),
                     ])),
                     Container(width: 1, color: Colors.grey.shade300, margin: const EdgeInsets.symmetric(horizontal: 6)),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       if (!widget.salesman) ...[
-                        Text(infoPaket[p.id] != null ? 'HPP RESEP' : 'HPP', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(formatRupiah(infoPaket[p.id]?.hppResep ?? p.buyPrice), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.orange))),
+                        const Text('HPP', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(formatRupiah(p.buyPrice), maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.orange))),
                         const SizedBox(height: 4),
                       ],
                       const Text('JUAL', style: TextStyle(fontSize: 11, color: Colors.grey)),
@@ -524,10 +480,8 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   ]))),
                 ]));
               });
-            }), _kotakInfoLog(raw, infoPaket)])),
+            }), _kotakInfoLog(raw)])),
           ]);
-            },
-          );
         },
       ),
       // [DRAFT-KILAT] tombol petir melayang di atas FAB katalog =
