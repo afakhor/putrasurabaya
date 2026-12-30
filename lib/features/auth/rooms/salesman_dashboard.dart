@@ -15,6 +15,16 @@ import 'package:ud_putra_kasir/features/auth/superuser/product/product_page.dart
 import 'package:ud_putra_kasir/features/auth/superuser/widgets/daftar_faktur_arus.dart';
 import 'package:ud_putra_kasir/features/auth/superuser/widgets/sheet_bayar_kalender.dart';
 
+String _teksAngka(double nilai) {
+  if (nilai == nilai.roundToDouble()) return nilai.toInt().toString();
+  var teks = nilai.toStringAsFixed(2);
+  while (teks.endsWith('0')) {
+    teks = teks.substring(0, teks.length - 1);
+  }
+  if (teks.endsWith('.')) teks = teks.substring(0, teks.length - 1);
+  return teks.replaceAll('.', ',');
+}
+
 /// [DASHBOARD-SALESMAN] Kotak-kotak berawal dari Kunjungan (RKS).
 /// Tap kotak masuk, tap × kanan atas tutup. Data nyata lokal milik
 /// Salesman ini; tanpa HPP/margin/laba/supplier.
@@ -203,16 +213,6 @@ class _State extends ConsumerState<SalesmanDashboard> {
   }
 
   double _stokTampil(_Data d, ProductData p) => p.stock;
-
-  String _teksAngka(double nilai) {
-    if (nilai == nilai.roundToDouble()) return nilai.toInt().toString();
-    var teks = nilai.toStringAsFixed(2);
-    while (teks.endsWith('0')) {
-      teks = teks.substring(0, teks.length - 1);
-    }
-    if (teks.endsWith('.')) teks = teks.substring(0, teks.length - 1);
-    return teks.replaceAll('.', ',');
-  }
 
   void _sheet(String judul, Widget isi) {
     showModalBottomSheet<void>(
