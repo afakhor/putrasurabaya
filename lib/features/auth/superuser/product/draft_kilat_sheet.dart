@@ -1,177 +1,150 @@
-// [DRAFT-KILAT] Kartu Draft Kilat di Katalog Barang Putra Surabaya.
-// Tambahan cara mengetik cepat saja: logika/alur lama tidak diubah.
-// Simpan memakai jalur yang sama dengan form manual Kasir Terpadu
-// (createProductQuick stok 0 + update harga/satuan/minStok di baris
-// yang sama, kode dobel ditolak, tier kosong ikut Jual Umum).
-// Edit: data barang lama ditulis balik jadi teks draft, simpan
-// memperbarui baris barang yang sama (bukan barang baru).
+// [DRAFT-KILAT] Draft Kilat Putra Surabaya: hanya dua mode, Barang dan
+// Mutasi Stok. Faktur Customer dan Supplier tidak masuk Draft Kilat,
+// tetap di Kasir Terpadu.
+// Mode Barang bentuknya sama persis form Kasir Terpadu, bedanya
+// auto-suggestion: nama dari katalog, kode dobel diperingatkan saat
+// mengetik, satuan dan rak dari data yang sudah ada, ejaan disamakan,
+// kategori satu daftar bersama. Simpan jalur lama persis form manual
+// (createProductQuick stok 0 + harga/satuan/minStok di baris sama +
+// stok awal lewat mutasi masuk). Edit memperbarui baris yang sama,
+// varian/satuan/resep lama tidak disentuh.
+// Mode Mutasi Stok koreksi manual owner: alasan wajib, tercatat audit
+// lewat stockMutationDao lama, stok minus ditolak. Mutasi otomatis
+// kulak/jual/retur opname tidak berubah.
 import 'package:flutter/material.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../../../core/database/local_database.dart';
 import '../../../../core/utils/auto_persen.dart';
 import '../../../../core/utils/format_rupiah.dart';
-import 'draft_kilat.dart';
+import '../../../../core/utils/kategori_barang.dart';
 
-/// Daftar kategori sama persis dengan form manual Kasir Terpadu
-/// (_kategoriList di form_satu_pintu_page.dart).
-const kategoriBarangKilat = [
-  'Perkakas Tangan',
-  'Perkakas Listrik & Mesin',
-  'Alat Ukur, Waterpass & Marking',
-  'Alat Pengaman & Safety Industri',
-  'Perlengkapan Pendukung Kerja',
-  'Aksesoris Perkakas',
-  'Alat Instalasi Umum',
-  'Alat Las & Perlengkapan Las',
-  'Alat Angkat & Angkut',
-  'Troli & Gerobak Industri',
-  'Genset & Generator',
-  'Kompresor & Air Tools',
-  'Umum',
-];
-
-/// Buka kartu Draft Kilat. [edit] terisi = edit barang yang sudah ada.
+/// Buka Draft Kilat. [edit] terisi = edit barang yang sudah ada.
 Future<void> bukaDraftKilat(BuildContext context, LocalDatabase db,
     {ProductData? edit}) async {
-  var teksAwal = '';
-  var kodeAwal = '';
-  var kategoriAwal = 'Perkakas Tangan';
-  if (edit != null) {
-    final variants = await (db.select(db.productVariants)
-          ..where((t) => t.productId.equals(edit.id)))
-        .get();
-    final units = await (db.select(db.productUnits)
-          ..where((t) => t.productId.equals(edit.id)))
-        .get();
-    teksAwal = draftKilatKeTeks(_draftDariProduk(edit, variants, units));
-    kodeAwal = edit.code ?? '';
-    kategoriAwal = edit.categoryId;
-  }
-  if (!context.mounted) return;
   await showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (_) => FractionallySizedBox(
       heightFactor: 0.92,
-      child: _DraftKilatSheet(
-        db: db,
-        edit: edit,
-        teksAwal: teksAwal,
-        kodeAwal: kodeAwal,
-        kategoriAwal: kategoriAwal,
-      ),
+      child: _DraftKilatSheet(db: db, edit: edit),
     ),
   );
 }
 
-/// Barang lama -> draft teks. HPP & tier hanya ada satu set per barang,
-/// jadi ditulis di varian pertama. Satuan barang menempel di varian
-/// pertama juga (di tabel satuan memang milik barang, bukan varian).
-DraftKilat _draftDariProduk(ProductData p, List<ProductVariantData> variants,
-    List<ProductUnitData> units) {
-  final umum = p.sellPriceGeneral > 0 ? p.sellPriceGeneral : p.sellPrice;
-  double? tierAtauNull(double t) => (t > 0 && t != umum) ? t : null;
-  final daftarVarian = <DraftVarianKilat>[];
-  if (variants.isEmpty) {
-    daftarVarian.add(DraftVarianKilat(
-      nama: 'Umum',
-      harga: umum,
-      satuanDasar: p.unit,
-      hpp: p.buyPrice > 0 ? p.buyPrice : null,
-      tier1: tierAtauNull(p.sellPriceTier1),
-      tier2: tierAtauNull(p.sellPriceTier2),
-      tier3: tierAtauNull(p.sellPriceTier3),
-    ));
-  } else {
-    for (var i = 0; i < variants.length; i++) {
-      final v = variants[i];
-      daftarVarian.add(DraftVarianKilat(
-        nama: v.variantName,
-        harga: v.sellPrice,
-        satuanDasar: p.unit,
-        hpp: i == 0 && p.buyPrice > 0 ? p.buyPrice : null,
-        tier1: i == 0 ? tierAtauNull(p.sellPriceTier1) : null,
-        tier2: i == 0 ? tierAtauNull(p.sellPriceTier2) : null,
-        tier3: i == 0 ? tierAtauNull(p.sellPriceTier3) : null,
-      ));
-    }
-  }
-  for (final u in units) {
-    if (u.unitName.toLowerCase() == p.unit.toLowerCase()) continue;
-    final otomatis = umum * u.conversion;
-    daftarVarian.first.satuan.add(DraftSatuanKilat(
-      nama: u.unitName,
-      op: 'x',
-      isi: u.conversion.toDouble(),
-      unit: p.unit,
-      // Harga manual hanya ditulis bila beda dari hitungan otomatis.
-      nominalManual: (u.sellPriceUnit > 0 &&
-              (u.sellPriceUnit - otomatis).abs() > 0.5)
-          ? u.sellPriceUnit
-          : null,
-    ));
-  }
-  return DraftKilat(nama: p.name, varian: daftarVarian);
-}
+enum _ModeKilat { barang, mutasi }
 
 class _DraftKilatSheet extends StatefulWidget {
   final LocalDatabase db;
   final ProductData? edit;
-  final String teksAwal;
-  final String kodeAwal;
-  final String kategoriAwal;
-  const _DraftKilatSheet({
-    required this.db,
-    required this.edit,
-    required this.teksAwal,
-    required this.kodeAwal,
-    required this.kategoriAwal,
-  });
+  const _DraftKilatSheet({required this.db, this.edit});
   @override
   State<_DraftKilatSheet> createState() => _DraftKilatSheetState();
 }
 
 class _DraftKilatSheetState extends State<_DraftKilatSheet> {
-  late final TextEditingController _kodeCtrl;
-  late final TextEditingController _draftCtrl;
-  late String _kategori;
+  _ModeKilat _mode = _ModeKilat.barang;
   bool _sibuk = false;
 
-  // Editor di atas baris yang di-tap.
-  String? _editBaris; // 'nama' | 'v<i>' | 's<i>-<j>'
-  final _eNama = TextEditingController();
-  final _eHarga = TextEditingController();
-  final _eDasar = TextEditingController();
-  final _eHpp = TextEditingController();
-  final _eT1 = TextEditingController();
-  final _eT2 = TextEditingController();
-  final _eT3 = TextEditingController();
-  final _eIsi = TextEditingController();
-  final _eUnit = TextEditingController();
-  final _eManual = TextEditingController();
-  String _eOp = 'x';
+  // Katalog untuk auto-suggestion, dimuat sekali saat sheet dibuka.
+  List<ProductData> _katalog = const [];
+  List<String> _satuanAda = const [];
+  List<String> _rakAda = const [];
+
+  // --- Mode Barang (sama persis form Kasir Terpadu) ---
+  final _namaC = TextEditingController();
+  final _kodeC = TextEditingController();
+  final _satuanC = TextEditingController(text: 'Pcs');
+  final _rakC = TextEditingController();
+  final _hppC = TextEditingController();
+  final _jualUmumC = TextEditingController();
+  final _jualT1C = TextEditingController();
+  final _jualT2C = TextEditingController();
+  final _jualT3C = TextEditingController();
+  final _stokAwalC = TextEditingController(text: '0');
+  final _minStokC = TextEditingController(text: '5');
+  String _kategori = 'Perkakas Tangan';
+
+  // --- Mode Mutasi Stok ---
+  final _cariMutasiC = TextEditingController();
+  ProductData? _barangMutasi;
+  String _jenisMutasi = 'keluar'; // masuk | keluar
+  final _qtyMutasiC = TextEditingController();
+  final _alasanC = TextEditingController();
+  static const _alasanChip = [
+    'Rusak',
+    'Hilang',
+    'Ketemu',
+    'Dipakai toko',
+    'Koreksi',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _kodeCtrl = TextEditingController(text: widget.kodeAwal);
-    _draftCtrl = TextEditingController(text: widget.teksAwal);
-    _kategori = widget.kategoriAwal;
+    final e = widget.edit;
+    if (e != null) {
+      _namaC.text = e.name;
+      _kodeC.text = e.code ?? '';
+      _satuanC.text = e.unit;
+      _rakC.text = e.rackLocation ?? '';
+      _kategori = e.categoryId;
+      _hppC.text = teksRupiahInput(e.buyPrice);
+      final umum = e.sellPriceGeneral > 0 ? e.sellPriceGeneral : e.sellPrice;
+      _jualUmumC.text = teksRupiahInput(umum);
+      String tier(double t) =>
+          (t > 0 && t != umum) ? teksRupiahInput(t) : '';
+      _jualT1C.text = tier(e.sellPriceTier1);
+      _jualT2C.text = tier(e.sellPriceTier2);
+      _jualT3C.text = tier(e.sellPriceTier3);
+      _stokAwalC.text = _teksQty(e.stock);
+      _minStokC.text = _teksQty(e.minStock);
+    }
+    _muatKatalog();
+  }
+
+  Future<void> _muatKatalog() async {
+    final db = widget.db;
+    final semua = await db.select(db.products).get();
+    final units = await db.select(db.productUnits).get();
+    if (!mounted) return;
+    final satuan = <String>{};
+    for (final p in semua) {
+      if (p.unit.trim().isNotEmpty) satuan.add(p.unit.trim());
+    }
+    for (final u in units) {
+      if (u.unitName.trim().isNotEmpty) satuan.add(u.unitName.trim());
+    }
+    final rak = <String>{};
+    for (final p in semua) {
+      final r = (p.rackLocation ?? '').trim();
+      if (r.isNotEmpty) rak.add(r);
+    }
+    setState(() {
+      _katalog = semua;
+      _satuanAda = satuan.toList()..sort();
+      _rakAda = rak.toList()..sort();
+    });
   }
 
   @override
   void dispose() {
     for (final c in [
-      _kodeCtrl, _draftCtrl, _eNama, _eHarga, _eDasar, _eHpp,
-      _eT1, _eT2, _eT3, _eIsi, _eUnit, _eManual,
+      _namaC, _kodeC, _satuanC, _rakC, _hppC, _jualUmumC, _jualT1C,
+      _jualT2C, _jualT3C, _stokAwalC, _minStokC, _cariMutasiC,
+      _qtyMutasiC, _alasanC,
     ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  DraftKilat get _draft => parseDraftKilat(_draftCtrl.text);
+  String _teksQty(double v) =>
+      v == v.roundToDouble() ? '${v.round()}' : '$v'.replaceAll('.', ',');
+
+  double _qty(TextEditingController c) =>
+      double.tryParse(c.text.trim().replaceAll('.', '').replaceAll(',', '.')) ??
+      0;
 
   void _pesan(String teks, {bool error = false}) {
     if (!mounted) return;
@@ -181,121 +154,92 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
     ));
   }
 
-  void _tambahBaris(String baris) {
-    final lama = _draftCtrl.text.trimRight();
-    _draftCtrl.text = lama.isEmpty ? baris : '$lama\n$baris';
-    setState(() {});
-  }
-
-  void _salinVarianTerakhir() {
-    final d = _draft;
-    if (d.varian.isEmpty) return;
-    final v = d.varian.last;
-    d.varian.add(DraftVarianKilat(
-      nama: v.nama.isEmpty ? 'VarianBaru' : '${v.nama}2',
-      harga: v.harga,
-      satuanDasar: v.satuanDasar,
-      hpp: v.hpp,
-      tier1: v.tier1,
-      tier2: v.tier2,
-      tier3: v.tier3,
-      satuan: v.satuan
-          .map((s) => DraftSatuanKilat(
-              nama: s.nama,
-              op: s.op,
-              isi: s.isi,
-              unit: s.unit,
-              nominalManual: s.nominalManual))
-          .toList(),
-    ));
-    _draftCtrl.text = draftKilatKeTeks(d);
-    setState(() {});
-  }
-
-  // ---------- editor di atas baris ----------
-  void _bukaEditorNama(DraftKilat d) {
-    setState(() {
-      _editBaris = _editBaris == 'nama' ? null : 'nama';
-      _eNama.text = d.nama;
-    });
-  }
-
-  void _bukaEditorVarian(DraftKilat d, int i) {
-    final v = d.varian[i];
-    setState(() {
-      _editBaris = _editBaris == 'v$i' ? null : 'v$i';
-      _eNama.text = v.nama;
-      _eHarga.text = teksRupiahInput(v.harga);
-      _eDasar.text = v.satuanDasar;
-      _eHpp.text = teksRupiahInput(v.hpp ?? 0);
-      _eT1.text = teksRupiahInput(v.tier1 ?? 0);
-      _eT2.text = teksRupiahInput(v.tier2 ?? 0);
-      _eT3.text = teksRupiahInput(v.tier3 ?? 0);
-    });
-  }
-
-  void _bukaEditorSatuan(DraftKilat d, int i, int j) {
-    final s = d.varian[i].satuan[j];
-    setState(() {
-      _editBaris = _editBaris == 's$i-$j' ? null : 's$i-$j';
-      _eNama.text = s.nama;
-      _eIsi.text = s.isi == s.isi.roundToDouble()
-          ? '${s.isi.round()}'
-          : '${s.isi}'.replaceAll('.', ',');
-      _eOp = s.op;
-      _eUnit.text = s.unit;
-      _eManual.text = teksRupiahInput(s.nominalManual ?? 0);
-    });
-  }
-
-  double? _uangAtauNull(TextEditingController c) {
-    final v = parseRupiah(c.text);
-    return v > 0 ? v : null;
-  }
-
-  void _terapkanEditor() {
-    final d = _draft;
-    final kunci = _editBaris;
-    if (kunci == null) return;
-    if (kunci == 'nama') {
-      d.nama = _eNama.text.trim();
-    } else if (kunci.startsWith('v')) {
-      final i = int.parse(kunci.substring(1));
-      if (i >= d.varian.length) return;
-      final v = d.varian[i];
-      v.nama = _eNama.text.trim();
-      v.harga = parseRupiah(_eHarga.text);
-      v.satuanDasar =
-          _eDasar.text.trim().isEmpty ? 'pcs' : _eDasar.text.trim();
-      v.hpp = _uangAtauNull(_eHpp);
-      v.tier1 = _uangAtauNull(_eT1);
-      v.tier2 = _uangAtauNull(_eT2);
-      v.tier3 = _uangAtauNull(_eT3);
-    } else if (kunci.startsWith('s')) {
-      final bagian = kunci.substring(1).split('-');
-      final i = int.parse(bagian[0]);
-      final j = int.parse(bagian[1]);
-      if (i >= d.varian.length || j >= d.varian[i].satuan.length) return;
-      final s = d.varian[i].satuan[j];
-      s.nama = _eNama.text.trim();
-      s.isi = double.tryParse(_eIsi.text.replaceAll(',', '.')) ?? 1;
-      s.op = _eOp;
-      s.unit = _eUnit.text.trim().isEmpty
-          ? d.varian[i].satuanDasar
-          : _eUnit.text.trim();
-      s.nominalManual = _uangAtauNull(_eManual);
+  /// Ejaan disamakan dengan data yang sudah ada (huruf besar/kecil
+  /// mengikuti yang lama), supaya tidak lahir satuan/rak dobel ejaan.
+  String _samakanEjaan(String teks, List<String> ada) {
+    final t = teks.trim();
+    for (final a in ada) {
+      if (a.toLowerCase() == t.toLowerCase()) return a;
     }
-    _draftCtrl.text = draftKilatKeTeks(d);
-    setState(() => _editBaris = null);
+    return t;
   }
 
-  Widget _field(TextEditingController c, String label,
-      {bool uang = false, String? hint}) {
+  // ---------- auto-suggestion ----------
+  List<ProductData> _saranNama(String ketik) {
+    final k = ketik.trim().toLowerCase();
+    if (k.isEmpty) return const [];
+    return _katalog
+        .where((p) =>
+            p.id != widget.edit?.id && p.name.toLowerCase().contains(k))
+        .take(8)
+        .toList();
+  }
+
+  ProductData? get _kodeDobelan {
+    final kode = _kodeC.text.trim().toLowerCase();
+    if (kode.isEmpty) return null;
+    for (final p in _katalog) {
+      if (p.id != widget.edit?.id &&
+          (p.code ?? '').trim().toLowerCase() == kode) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  bool get _namaPersisAda {
+    final nama = _namaC.text.trim().toLowerCase();
+    if (nama.isEmpty) return false;
+    return _katalog.any(
+        (p) => p.id != widget.edit?.id && p.name.trim().toLowerCase() == nama);
+  }
+
+  List<String> _saranTeks(String ketik, List<String> ada) {
+    final k = ketik.trim().toLowerCase();
+    if (k.isEmpty) return const [];
+    return ada
+        .where((a) => a.toLowerCase().contains(k) && a.toLowerCase() != k)
+        .take(8)
+        .toList();
+  }
+
+  Widget _stripSaran(List<Widget> chip) {
+    if (chip.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Wrap(spacing: 6, runSpacing: 6, children: chip),
+    );
+  }
+
+  Widget _chipSaran(String label, VoidCallback onTap) {
+    return ActionChip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      onPressed: onTap,
+    );
+  }
+
+  Widget _chipPeringatan(String label) {
+    return Chip(
+      label: Text(label,
+          style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+      backgroundColor: Colors.red.shade50,
+      side: BorderSide(color: Colors.red.shade200),
+    );
+  }
+
+  // ---------- field ----------
+  Widget _input(TextEditingController c, String label,
+      {bool uang = false,
+      bool angka = false,
+      bool aktif = true,
+      String? hint,
+      ValueChanged<String>? onChanged}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: TextField(
         controller: c,
-        keyboardType: uang
+        enabled: aktif,
+        keyboardType: (uang || angka)
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         inputFormatters: uang ? [RupiahInputFormatter()] : null,
@@ -306,172 +250,159 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
           border: const OutlineInputBorder(),
           isDense: true,
         ),
+        onChanged: onChanged ?? (_) => setState(() {}),
       ),
     );
   }
 
-  Widget _editorKotak(List<Widget> isi) {
-    return Container(
-      margin: const EdgeInsets.only(top: 8, bottom: 4),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF00897B)),
+  Widget _tombolSimpan(String label, VoidCallback aksi, {Color? warna}) {
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+            backgroundColor: warna ?? const Color(0xFF00A65A)),
+        onPressed: _sibuk ? null : aksi,
+        child: Text(_sibuk ? 'MENYIMPAN...' : label,
+            style: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.bold)),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ...isi,
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF00897B)),
-            onPressed: _terapkanEditor,
-            child: const Text('Terapkan ke Draft',
-                style: TextStyle(color: Colors.white)),
+    );
+  }
+
+  Widget _barisAutoPersen() {
+    final hpp = parseRupiah(_hppC.text);
+    if (hpp <= 0) return const SizedBox.shrink();
+    final umum = parseRupiah(_jualUmumC.text);
+    double tier(TextEditingController c) {
+      final v = parseRupiah(c.text);
+      return v > 0 ? v : umum;
+    }
+
+    Widget persen(String label, double jual) {
+      if (jual <= 0) return const SizedBox.shrink();
+      final bawah = diBawahBep(jual, hpp);
+      return Padding(
+        padding: const EdgeInsets.only(right: 12, bottom: 4),
+        child: Text(
+          '$label ${teksPersen(marginPersen(jual, hpp))}'
+          '${bawah ? ' • di bawah BEP' : ''}',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: bawah ? FontWeight.bold : FontWeight.normal,
+            color: bawah ? Colors.red.shade700 : Colors.grey.shade700,
           ),
         ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Wrap(children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 12, bottom: 4),
+          child: Text('BEP ${formatRupiah(bepDariHpp(hpp))}',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+        ),
+        persen('Umum', umum),
+        persen('TB Level 2', tier(_jualT1C)),
+        persen('TB Level 1', tier(_jualT2C)),
+        persen('TB Top Level', tier(_jualT3C)),
       ]),
     );
   }
 
-  Widget _editorNama() => _editorKotak([_field(_eNama, 'Nama Barang')]);
-
-  Widget _editorVarian() => _editorKotak([
-        _field(_eNama, 'Nama Varian'),
-        Row(children: [
-          Expanded(child: _field(_eHarga, 'Jual TB Level 3', uang: true)),
-          const SizedBox(width: 8),
-          Expanded(child: _field(_eDasar, 'Satuan Dasar')),
-        ]),
-        _field(_eHpp, 'HPP', uang: true),
-        Row(children: [
-          Expanded(
-              child: _field(_eT1, 'TB Level 2',
-                  uang: true, hint: 'Kosong = ikut TB Level 3')),
-          const SizedBox(width: 8),
-          Expanded(
-              child: _field(_eT2, 'TB Level 1',
-                  uang: true, hint: 'Kosong = ikut TB Level 3')),
-          const SizedBox(width: 8),
-          Expanded(
-              child: _field(_eT3, 'TB Top Level',
-                  uang: true, hint: 'Kosong = ikut TB Level 3')),
-        ]),
-      ]);
-
-  Widget _editorSatuan() => _editorKotak([
-        _field(_eNama, 'Nama Satuan'),
-        Row(children: [
-          Expanded(child: _field(_eIsi, 'Isi')),
-          const SizedBox(width: 8),
-          ChoiceChip(
-            label: const Text('x'),
-            selected: _eOp == 'x',
-            onSelected: (_) => setState(() => _eOp = 'x'),
+  // ---------- mode Barang ----------
+  List<Widget> _formBarang() {
+    final edit = widget.edit;
+    final kategoriItems = <String>[
+      ...kategoriBarang,
+      if (!kategoriBarang.contains(_kategori)) _kategori,
+    ];
+    final dobel = _kodeDobelan;
+    return [
+      _input(_namaC, 'Nama Barang *'),
+      _stripSaran([
+        if (_namaPersisAda) _chipPeringatan('Nama ini sudah ada di katalog'),
+        for (final p in _saranNama(_namaC.text))
+          _chipSaran(
+            '${p.name} • ${formatRupiah(p.sellPriceGeneral > 0 ? p.sellPriceGeneral : p.sellPrice)}/${p.unit}',
+            () => setState(() => _namaC.text = p.name),
           ),
-          const SizedBox(width: 6),
-          ChoiceChip(
-            label: const Text('÷'),
-            selected: _eOp == '÷',
-            onSelected: (_) => setState(() => _eOp = '÷'),
+      ]),
+      Row(children: [
+        Expanded(
+            child: _input(_kodeC, 'Kode / SKU', hint: 'Kosong = otomatis')),
+        const SizedBox(width: 8),
+        Expanded(child: _input(_satuanC, 'Satuan')),
+      ]),
+      _stripSaran([
+        if (dobel != null)
+          _chipPeringatan('${_kodeC.text.trim()} sudah ada: ${dobel.name}'),
+        for (final s in _saranTeks(_satuanC.text, _satuanAda))
+          _chipSaran(s, () => setState(() => _satuanC.text = s)),
+      ]),
+      Row(children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: DropdownButtonFormField<String>(
+              value: _kategori,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                  labelText: 'Kategori',
+                  border: OutlineInputBorder(),
+                  isDense: true),
+              items: kategoriItems
+                  .map((e) => DropdownMenuItem(
+                      value: e,
+                      child: Text(e,
+                          style: const TextStyle(fontSize: 12),
+                          overflow: TextOverflow.ellipsis)))
+                  .toList(),
+              onChanged: (v) => setState(() => _kategori = v ?? _kategori),
+            ),
           ),
-          const SizedBox(width: 8),
-          Expanded(child: _field(_eUnit, 'Unit')),
-        ]),
-        _field(_eManual, 'Harga Manual',
-            uang: true, hint: 'Kosong = otomatis'),
-      ]);
-
-  // ---------- auto% di samping harga ----------
-  Widget _persen(double jual, double hpp, {bool tampilBep = false}) {
-    if (hpp <= 0 || jual <= 0) return const SizedBox.shrink();
-    final bawah = diBawahBep(jual, hpp);
-    final teks = StringBuffer('margin ${teksPersen(marginPersen(jual, hpp))}');
-    if (tampilBep) teks.write(' • BEP ${formatRupiah(bepDariHpp(hpp))}');
-    if (bawah) teks.write(' • di bawah BEP');
-    return Text(teks.toString(),
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: bawah ? FontWeight.bold : FontWeight.normal,
-          color: bawah ? Colors.red.shade700 : Colors.grey.shade700,
-        ));
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: _input(_rakC, 'Rak')),
+      ]),
+      _stripSaran([
+        for (final r in _saranTeks(_rakC.text, _rakAda))
+          _chipSaran(r, () => setState(() => _rakC.text = r)),
+      ]),
+      Row(children: [
+        Expanded(child: _input(_hppC, 'Harga Beli / HPP', uang: true)),
+        const SizedBox(width: 8),
+        Expanded(child: _input(_jualUmumC, 'Jual Umum', uang: true)),
+      ]),
+      Row(children: [
+        Expanded(child: _input(_jualT1C, 'Jual TB Level 2', uang: true)),
+        const SizedBox(width: 8),
+        Expanded(child: _input(_jualT2C, 'Jual TB Level 1', uang: true)),
+        const SizedBox(width: 8),
+        Expanded(child: _input(_jualT3C, 'Jual TB Top Level', uang: true)),
+      ]),
+      _barisAutoPersen(),
+      Row(children: [
+        Expanded(
+            child: _input(_stokAwalC, edit == null ? 'Stok Awal' : 'Stok Sekarang',
+                angka: true, aktif: edit == null)),
+        const SizedBox(width: 8),
+        Expanded(child: _input(_minStokC, 'Min Stok', angka: true)),
+      ]),
+      _tombolSimpan(edit == null ? 'SIMPAN BARANG' : 'UPDATE BARANG',
+          _simpanBarang),
+    ];
   }
 
-  Widget _hargaKanan(double harga, double hpp,
-      {String? akhiran, bool tampilBep = false}) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-      Text('${formatRupiah(harga)}${akhiran ?? ''}',
-          style: const TextStyle(
-              fontWeight: FontWeight.bold, color: Color(0xFF2E7D32))),
-      _persen(harga, hpp, tampilBep: tampilBep),
-    ]);
-  }
-
-  // ---------- simpan lewat jalur lama ----------
-  Future<void> _tulisVarianSatuan(
-      String productId, DraftKilat d, String kode) async {
-    final db = widget.db;
-    // Sinkron dua arah: varian & satuan lama diganti isi draft terbaru.
-    await (db.delete(db.productVariants)
-          ..where((t) => t.productId.equals(productId)))
-        .go();
-    await (db.delete(db.productUnits)
-          ..where((t) => t.productId.equals(productId)))
-        .go();
-    final cap = DateTime.now().millisecondsSinceEpoch;
-    for (var i = 0; i < d.varian.length; i++) {
-      final v = d.varian[i];
-      final namaVarian = v.nama.isEmpty ? 'Umum' : v.nama;
-      await db.into(db.productVariants).insert(ProductVariantsCompanion.insert(
-            id: 'VAR-$cap-$i',
-            productId: productId,
-            skuVariant: '${kode.isEmpty ? productId : kode}-$namaVarian',
-            variantName: namaVarian,
-            stock: const Value(0),
-            sellPrice: Value(v.harga),
-          ));
-    }
-    final dasar = d.varian.first.satuanDasar.toLowerCase();
-    final sudah = <String>{};
-    var nomor = 0;
-    for (final v in d.varian) {
-      for (final s in v.satuan) {
-        final kunci = s.nama.toLowerCase();
-        // Nama satuan sama: pakai yang pertama. Satuan dasar tidak
-        // didobelkan jadi satuan tambahan.
-        if (kunci.isEmpty || kunci == dasar || sudah.contains(kunci)) {
-          continue;
-        }
-        sudah.add(kunci);
-        var conversion = s.faktor.round();
-        if (conversion < 1) conversion = 1;
-        await db.into(db.productUnits).insert(ProductUnitsCompanion.insert(
-              id: 'UNT-$cap-${nomor++}',
-              productId: productId,
-              unitName: s.nama,
-              conversion: Value(conversion),
-              buyPriceUnit:
-                  Value((v.hpp ?? d.varian.first.hpp ?? 0) * s.faktor),
-              sellPriceUnit: Value(s.nominalManual ?? v.harga * s.faktor),
-            ));
-      }
-    }
-  }
-
-  Future<void> _simpan() async {
-    final d = _draft;
-    final nama = d.nama.trim();
+  Future<void> _simpanBarang() async {
+    final nama = _namaC.text.trim();
     if (nama.isEmpty) {
-      _pesan('Baris pertama isi nama barang dulu', error: true);
+      _pesan('Nama barang wajib diisi', error: true);
       return;
     }
-    if (d.varian.isEmpty) {
-      _pesan('Tambah baris @varian harga satuan, mis. @Putih 12166 btg',
-          error: true);
-      return;
-    }
-    final kode = _kodeCtrl.text.trim();
+    final kode = _kodeC.text.trim();
     final db = widget.db;
     final edit = widget.edit;
     if (kode.isNotEmpty) {
@@ -481,59 +412,81 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
         return;
       }
     }
-    final pertama = d.varian.first;
-    final umum = pertama.harga;
-    final hpp = pertama.hpp ?? 0;
-    double tier(double? t) => (t != null && t > 0) ? t : umum;
+    final hpp = parseRupiah(_hppC.text);
+    final umum = parseRupiah(_jualUmumC.text);
+    double tier(TextEditingController c) {
+      final v = parseRupiah(c.text);
+      return v > 0 ? v : umum;
+    }
+
+    final satuan = _satuanC.text.trim().isEmpty
+        ? 'Pcs'
+        : _samakanEjaan(_satuanC.text, _satuanAda);
+    final rak = _rakC.text.trim().isEmpty
+        ? null
+        : _samakanEjaan(_rakC.text, _rakAda);
     setState(() => _sibuk = true);
     try {
-      final String id;
       if (edit == null) {
-        // Jalur lama persis form manual: master stok 0 dulu...
-        id = await db.productDao.createProductQuick(
+        // Jalur lama persis form manual Kasir Terpadu.
+        final id = await db.productDao.createProductQuick(
           name: nama,
           code: kode.isEmpty ? null : kode,
           stock: 0,
           buyPrice: hpp,
+          rackLocation: rak,
           categoryId: _kategori,
         );
-        // ...harga jual + satuan + min stok dilengkapi di baris yang sama.
         await (db.update(db.products)..where((t) => t.id.equals(id))).write(
           ProductsCompanion(
             sellPriceGeneral: Value(umum),
             sellPrice: Value(umum),
-            sellPriceTier1: Value(tier(pertama.tier1)),
-            sellPriceTier2: Value(tier(pertama.tier2)),
-            sellPriceTier3: Value(tier(pertama.tier3)),
-            unit: Value(pertama.satuanDasar),
-            minStock: const Value(5),
+            sellPriceTier1: Value(tier(_jualT1C)),
+            sellPriceTier2: Value(tier(_jualT2C)),
+            sellPriceTier3: Value(tier(_jualT3C)),
+            unit: Value(satuan),
+            minStock: Value(_qty(_minStokC)),
             updatedAt: Value(DateTime.now()),
             isSynced: const Value(false),
           ),
         );
+        final stokAwal = _qty(_stokAwalC);
+        if (stokAwal > 0) {
+          await db.stockMutationDao.catatItemMasuk(
+            productId: id,
+            qty: stokAwal,
+            hargaBeli: hpp,
+            refNo: 'AWAL-${DateTime.now().millisecondsSinceEpoch}',
+            userId: 'owner-01',
+            notes: 'Stok awal master barang',
+            newRack: rak,
+          );
+        }
       } else {
-        id = edit.id;
-        // Edit: baris yang sama diperbarui. Stok, min stok, dan rak
-        // tidak disentuh.
-        await (db.update(db.products)..where((t) => t.id.equals(id))).write(
+        // Edit: baris yang sama. Stok, varian, satuan tambahan, dan
+        // resep lama tidak disentuh.
+        await (db.update(db.products)..where((t) => t.id.equals(edit.id)))
+            .write(
           ProductsCompanion(
             name: Value(nama),
             shortName: Value(nama),
             code: Value(kode.isEmpty ? edit.code : kode),
             categoryId: Value(_kategori),
-            unit: Value(pertama.satuanDasar),
+            unit: Value(satuan),
+            rackLocation: Value(rak),
             buyPrice: Value(hpp),
             sellPriceGeneral: Value(umum),
             sellPrice: Value(umum),
-            sellPriceTier1: Value(tier(pertama.tier1)),
-            sellPriceTier2: Value(tier(pertama.tier2)),
-            sellPriceTier3: Value(tier(pertama.tier3)),
+            sellPriceTier1: Value(tier(_jualT1C)),
+            sellPriceTier2: Value(tier(_jualT2C)),
+            sellPriceTier3: Value(tier(_jualT3C)),
+            minStock: Value(_qty(_minStokC)),
             updatedAt: Value(DateTime.now()),
             isSynced: const Value(false),
           ),
         );
+
       }
-      await _tulisVarianSatuan(id, d, kode);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
@@ -550,13 +503,155 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
     }
   }
 
+  // ---------- mode Mutasi Stok ----------
+  List<Widget> _formMutasi() {
+    final p = _barangMutasi;
+    final qty = _qty(_qtyMutasiC);
+    final sesudah = p == null
+        ? null
+        : (_jenisMutasi == 'masuk' ? p.stock + qty : p.stock - qty);
+    final cari = _cariMutasiC.text.trim().toLowerCase();
+    final saran = cari.isEmpty
+        ? const <ProductData>[]
+        : _katalog
+            .where((e) =>
+                e.name.toLowerCase().contains(cari) ||
+                (e.code ?? '').toLowerCase().contains(cari))
+            .take(8)
+            .toList();
+    return [
+      _input(_cariMutasiC, 'Barang', hint: 'Ketik nama / kode'),
+      _stripSaran([
+        for (final e in saran)
+          _chipSaran('${e.name} • Stok ${_teksQty(e.stock)} ${e.unit}', () {
+            setState(() {
+              _barangMutasi = e;
+              _cariMutasiC.text = e.name;
+            });
+          }),
+      ]),
+      if (p != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text('${p.name} • Stok ${_teksQty(p.stock)} ${p.unit}',
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+        ),
+      Row(children: [
+        Expanded(
+          child: ChoiceChip(
+            label: const Text('Keluar'),
+            selected: _jenisMutasi == 'keluar',
+            onSelected: (_) => setState(() => _jenisMutasi = 'keluar'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: ChoiceChip(
+            label: const Text('Masuk'),
+            selected: _jenisMutasi == 'masuk',
+            onSelected: (_) => setState(() => _jenisMutasi = 'masuk'),
+          ),
+        ),
+      ]),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: _input(_qtyMutasiC, 'Qty', angka: true)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: InputDecorator(
+              decoration: const InputDecoration(
+                labelText: 'Stok sesudah',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              child: Text(
+                sesudah == null || p == null
+                    ? '-'
+                    : '${_teksQty(sesudah)} ${p.unit}',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: (sesudah != null && sesudah < 0)
+                      ? Colors.red.shade700
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]),
+      _input(_alasanC, 'Alasan *'),
+      _stripSaran([
+        for (final a in _alasanChip)
+          _chipSaran(a, () => setState(() => _alasanC.text = a)),
+      ]),
+      _tombolSimpan('SIMPAN MUTASI', _simpanMutasi),
+    ];
+  }
+
+  Future<void> _simpanMutasi() async {
+    final p = _barangMutasi;
+    if (p == null) {
+      _pesan('Pilih barang dulu dari saran', error: true);
+      return;
+    }
+    final qty = _qty(_qtyMutasiC);
+    if (qty <= 0) {
+      _pesan('Qty harus lebih dari 0', error: true);
+      return;
+    }
+    final alasan = _alasanC.text.trim();
+    if (alasan.isEmpty) {
+      _pesan('Alasan wajib diisi', error: true);
+      return;
+    }
+    if (_jenisMutasi == 'keluar' && qty > p.stock) {
+      _pesan(
+          'Stok ${p.name} tidak cukup: sisa ${_teksQty(p.stock)} ${p.unit}, keluar ${_teksQty(qty)} ${p.unit}',
+          error: true);
+      return;
+    }
+    setState(() => _sibuk = true);
+    try {
+      final cap = DateTime.now().millisecondsSinceEpoch;
+      // Jalur lama: tercatat kartu stok + audit atas nama owner,
+      // stok minus ditolak di DAO juga.
+      if (_jenisMutasi == 'masuk') {
+        await widget.db.stockMutationDao.catatItemMasuk(
+          productId: p.id,
+          qty: qty,
+          refNo: 'IN-$cap',
+          userId: 'owner-01',
+          notes: alasan,
+        );
+      } else {
+        await widget.db.stockMutationDao.catatItemKeluar(
+          productId: p.id,
+          qty: qty,
+          refNo: 'OUT-$cap',
+          userId: 'owner-01',
+          notes: alasan,
+        );
+      }
+      final segar = await widget.db.productDao.getProductById(p.id);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+            'Mutasi ${p.name} tersimpan, stok sekarang ${_teksQty(segar?.stock ?? 0)} ${p.unit}'),
+        backgroundColor: const Color(0xFF00A65A),
+      ));
+    } catch (e) {
+      _pesan('$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _sibuk = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final d = _draft;
-    final kategoriItems = <String>[
-      ...kategoriBarangKilat,
-      if (!kategoriBarangKilat.contains(_kategori)) _kategori,
-    ];
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -572,205 +667,24 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF8E1),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE3C878)),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            ChoiceChip(
+              avatar: const Icon(Icons.inventory_2_rounded, size: 18),
+              label: const Text('Barang'),
+              selected: _mode == _ModeKilat.barang,
+              onSelected: (_) => setState(() => _mode = _ModeKilat.barang),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _kodeCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Code',
-                        hintText: 'Kosong = otomatis',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      value: _kategori,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Kategori',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      items: kategoriItems
-                          .map((e) => DropdownMenuItem(
-                                value: e,
-                                child: Text(e,
-                                    style: const TextStyle(fontSize: 12),
-                                    overflow: TextOverflow.ellipsis),
-                              ))
-                          .toList(),
-                      onChanged: (v) =>
-                          setState(() => _kategori = v ?? _kategori),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _draftCtrl,
-                  maxLines: 8,
-                  minLines: 4,
-                  style:
-                      const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                  decoration: const InputDecoration(
-                    hintText: 'Kanal C7570\n'
-                        '@Putih 12166 btg\n'
-                        '#10000\n'
-                        '+12000\n'
-                        '++11800\n'
-                        '+++11500\n'
-                        '+ikat x10 btg\n'
-                        '+dus x50 btg = 580000',
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 8),
-                Wrap(spacing: 6, children: [
-                  ActionChip(
-                    label: const Text('+ Varian'),
-                    onPressed: () => _tambahBaris('@VarianBaru 10000 pcs'),
-                  ),
-                  ActionChip(
-                    label: const Text('+ Satuan'),
-                    onPressed: () => _tambahBaris(
-                        '+dus x24 ${d.varian.isEmpty ? 'pcs' : d.varian.last.satuanDasar}'),
-                  ),
-                  ActionChip(
-                    label: const Text('⧉ Salin varian terakhir'),
-                    onPressed: _salinVarianTerakhir,
-                  ),
-                ]),
-                const SizedBox(height: 10),
-                if (_editBaris == 'nama') _editorNama(),
-                InkWell(
-                  onTap: () => _bukaEditorNama(d),
-                  child: Text(
-                    d.nama.isEmpty ? 'Nama barang ✏️' : '${d.nama} ✏️',
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                for (var i = 0; i < d.varian.length; i++) ...[
-                  if (_editBaris == 'v$i') _editorVarian(),
-                  InkWell(
-                    onTap: () => _bukaEditorVarian(d, i),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${d.varian[i].nama.isEmpty ? 'Umum' : d.varian[i].nama} ✏️',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF00897B)),
-                                ),
-                              ),
-                              _hargaKanan(d.varian[i].harga,
-                                  d.varian[i].hpp ?? 0,
-                                  akhiran: ' / ${d.varian[i].satuanDasar}',
-                                  tampilBep: true),
-                            ],
-                          ),
-                          if ((d.varian[i].hpp ?? 0) > 0)
-                            Text('HPP ${formatRupiah(d.varian[i].hpp!)}',
-                                style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade700)),
-                          for (final t in [
-                            ('TB Level 2', d.varian[i].tier1),
-                            ('TB Level 1', d.varian[i].tier2),
-                            ('TB Top Level', d.varian[i].tier3),
-                          ])
-                            if (t.$2 != null && t.$2! > 0)
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('  ${t.$1}',
-                                      style: const TextStyle(fontSize: 12)),
-                                  _hargaKanan(t.$2!, d.varian[i].hpp ?? 0),
-                                ],
-                              ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  for (var j = 0; j < d.varian[i].satuan.length; j++) ...[
-                    if (_editBaris == 's$i-$j') _editorSatuan(),
-                    InkWell(
-                      onTap: () => _bukaEditorSatuan(d, i, j),
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 14, top: 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '↳ 1 ${d.varian[i].satuan[j].nama} = '
-                                '${d.varian[i].satuan[j].isi == d.varian[i].satuan[j].isi.roundToDouble() ? d.varian[i].satuan[j].isi.round() : d.varian[i].satuan[j].isi} '
-                                '${d.varian[i].satuan[j].unit} • '
-                                '${d.varian[i].satuan[j].nominalManual != null ? 'manual' : 'otomatis'} ✏️',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                            _hargaKanan(
-                              d.varian[i].satuan[j].nominalManual ??
-                                  d.varian[i].harga *
-                                      d.varian[i].satuan[j].faktor,
-                              (d.varian[i].hpp ??
-                                      d.varian.first.hpp ??
-                                      0) *
-                                  d.varian[i].satuan[j].faktor,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ],
+            ChoiceChip(
+              avatar: const Icon(Icons.swap_horiz_rounded, size: 18),
+              label: const Text('Mutasi Stok'),
+              selected: _mode == _ModeKilat.mutasi,
+              onSelected: (_) => setState(() => _mode = _ModeKilat.mutasi),
             ),
-          ),
+
+          ]),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF00A65A)),
-              onPressed: _sibuk ? null : _simpan,
-              child: Text(
-                _sibuk
-                    ? 'MENYIMPAN...'
-                    : widget.edit == null
-                        ? 'SIMPAN BARANG'
-                        : 'UPDATE BARANG',
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
+          if (_mode == _ModeKilat.barang) ..._formBarang(),
+          if (_mode == _ModeKilat.mutasi) ..._formMutasi(),
         ],
       ),
     );
