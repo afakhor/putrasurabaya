@@ -147,7 +147,7 @@ class ManageUsersPage extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('1. UBAH USERNAME & PASSWORD', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black)),
+                const Text('1. UBAH USERNAME & PASSWORD', style: TextStyle(fontWeight: FontWeight.bold)),
                 TextField(controller: nameC, decoration: const InputDecoration(labelText: 'Nama Lengkap')),
                 TextField(controller: usernameC, decoration: const InputDecoration(labelText: 'Username (login)')),
                 TextField(controller: passC, decoration: const InputDecoration(labelText: 'Password Baru')),

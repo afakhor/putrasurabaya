@@ -164,6 +164,94 @@ class AppThemes {
       colorScheme: ColorScheme.fromSeed(
         seedColor: isDark ? const Color(0xFF7C3AED) : const Color(0xFF00BFA6),
         brightness: b,
+      ).copyWith(
+        surface: isDark ? const Color(0xFF1E293B) : Colors.white,
+        onSurface: textColor,
+        surfaceContainerHighest:
+            isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
+        onSurfaceVariant: isDark ? Colors.white70 : const Color(0xFF334155),
+      ),
+      canvasColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+      cardColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+      cardTheme: CardTheme(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: DialogTheme(
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+            color: textColor, fontSize: 18, fontWeight: FontWeight.w600),
+        contentTextStyle: TextStyle(color: textColor, fontSize: 14),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: isDark ? const Color(0xFF334155) : const Color(0xFFE0F2F1),
+        labelTextStyle:
+            WidgetStatePropertyAll(TextStyle(color: textColor, fontSize: 12)),
+        iconTheme: WidgetStatePropertyAll(IconThemeData(color: textColor)),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: isDark
+            ? const Color(0xFF1E293B).withValues(alpha: 0.92)
+            : Colors.white.withValues(alpha: 0.94),
+        labelStyle:
+            TextStyle(color: isDark ? Colors.white70 : const Color(0xFF334155)),
+        floatingLabelStyle:
+            TextStyle(color: isDark ? Colors.white : const Color(0xFF1A1C1E)),
+        hintStyle:
+            TextStyle(color: isDark ? Colors.white54 : const Color(0xFF64748B)),
+        prefixIconColor: textColor,
+        suffixIconColor: textColor,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
+        labelStyle: TextStyle(color: textColor),
+        side: BorderSide(color: isDark ? Colors.white24 : Colors.black12),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        textStyle: TextStyle(color: textColor),
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: isDark ? Colors.white : const Color(0xFF1E293B),
+        contentTextStyle: TextStyle(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white),
+      ),
+      tabBarTheme: TabBarTheme(
+        labelColor: textColor,
+        unselectedLabelColor: isDark ? Colors.white60 : const Color(0xFF475569),
+        indicatorColor:
+            isDark ? const Color(0xFFA78BFA) : const Color(0xFF00897B),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: isDark ? const Color(0xFF334155) : const Color(0xFFE0F2F1),
+        headerForegroundColor: textColor,
+        dayForegroundColor: WidgetStatePropertyAll(textColor),
+        weekdayStyle: TextStyle(color: textColor),
+        yearForegroundColor: WidgetStatePropertyAll(textColor),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: textColor,
+        selectionColor: isDark ? Colors.white24 : Colors.black12,
+        selectionHandleColor: textColor,
+      ),
+      dividerTheme: DividerThemeData(
+        color: isDark ? Colors.white24 : Colors.black12,
       ),
       textTheme: textTheme,
       primaryTextTheme: textTheme,

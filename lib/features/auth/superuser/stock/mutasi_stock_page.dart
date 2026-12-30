@@ -44,7 +44,7 @@ class _MutasiState extends ConsumerState<MutasiStockPage> {
         Container(color: const Color(0xFFF6D58F), padding: const EdgeInsets.all(12), child: Column(children: [
           TextField(
             controller: _searchCtrl,
-            decoration: InputDecoration(hintText:'Cari Nama/SKU/Ref', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(8))),
+            decoration: InputDecoration(hintText:'Cari Nama/SKU/Ref', prefixIcon: const Icon(Icons.search), filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(8))),
             onChanged: (v){ _debounce?.cancel(); _debounce=Timer(const Duration(milliseconds: 400), ()=> ref.read(mutasiFilterProvider.notifier).state=MutasiFilter(type: filter.type, keyword: v.isEmpty?null:v)); }
           ),
           const SizedBox(height:8),

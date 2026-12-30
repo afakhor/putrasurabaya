@@ -439,7 +439,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             return p.name.toLowerCase().contains(query) || (p.code?? '').toLowerCase().contains(query);
           }).toList();
           return Column(children: [
-            Container(color: Colors.white, padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: TextField(controller: _searchCtrl, onChanged: _onSearchChanged, decoration: InputDecoration(hintText: 'Cari Perkakas / SKU...', prefixIcon: const Icon(Icons.search, color: Color(0xFF00A65A)), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), filled: true, fillColor: const Color(0xFFF5F5F5)))),
+            Container(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: TextField(controller: _searchCtrl, onChanged: _onSearchChanged, decoration: InputDecoration(hintText: 'Cari Perkakas / SKU...', prefixIcon: const Icon(Icons.search, color: Color(0xFF00A65A)), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), filled: true))),
             Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Wrap(spacing: 6, children: [
               for (final f in const ['Semua', 'Stok Ada', 'Stok Nipis'])
                 ChoiceChip(label: Text(f), selected: _filter == f, onSelected: (_) => setState(() => _filter = f)),

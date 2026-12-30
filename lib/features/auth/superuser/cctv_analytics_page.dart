@@ -67,7 +67,7 @@ class _CctvAnalyticsPageState extends ConsumerState<CctvAnalyticsPage> {
           child: Column(children: [
             Row(children: [
               Expanded(child: TextField(
-                decoration: InputDecoration(hintText: _getHint(), prefixIcon: const Icon(Icons.search, size: 18), isDense: true, border: const OutlineInputBorder(), contentPadding: const EdgeInsets.all(10), filled: true, fillColor: Colors.white),
+                decoration: InputDecoration(hintText: _getHint(), prefixIcon: const Icon(Icons.search, size: 18), isDense: true, border: const OutlineInputBorder(), contentPadding: const EdgeInsets.all(10), filled: true),
                 style: const TextStyle(fontSize: 11),
                 onChanged: (v)=> setState(()=> _search=v),
               )),
@@ -86,8 +86,8 @@ class _CctvAnalyticsPageState extends ConsumerState<CctvAnalyticsPage> {
                   final cats = snap.data?? [];
                   return DropdownButtonFormField<String>(
                     value: _selectedCategoryId, isDense: true, isExpanded: true,
-                    decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.all(8), filled: true, fillColor: Colors.white, labelText: 'Kategori'),
-                    style: const TextStyle(fontSize: 10, color: Colors.black),
+                    decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.all(8), filled: true, labelText: 'Kategori'),
+                    style: const TextStyle(fontSize: 10),
                     items: [
                       const DropdownMenuItem(value: 'SEMUA', child: Text('Semua Kategori')),
                    ...cats.map((c)=> DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
@@ -99,8 +99,8 @@ class _CctvAnalyticsPageState extends ConsumerState<CctvAnalyticsPage> {
               const SizedBox(width: 6),
               Expanded(child: DropdownButtonFormField<String>(
                 value: _omsetFilter, isDense: true, isExpanded: true,
-                decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.all(8), filled: true, fillColor: Colors.white, labelText: 'Omset By'),
-                style: const TextStyle(fontSize: 10, color: Colors.black),
+                decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.all(8), filled: true, labelText: 'Omset By'),
+                style: const TextStyle(fontSize: 10),
                 items: const [
                   DropdownMenuItem(value: 'OWNER_SALESMAN', child: Text('Owner + Salesman')),
                   DropdownMenuItem(value: 'OWNER', child: Text('Owner Saja')),

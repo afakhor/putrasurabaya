@@ -988,7 +988,6 @@ class _CerminLabaState extends ConsumerState<CerminLabaPage> {
             isExpanded: true,
             decoration: InputDecoration(
               filled: true,
-              fillColor: Colors.white,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
               border: OutlineInputBorder(
