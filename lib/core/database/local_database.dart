@@ -153,6 +153,19 @@ class LocalDatabase extends _$LocalDatabase {
   // LOGIKA LAMA - TIDAK DIUBAH SAMA SEKALI
   Future<void> prosesTransaksiPenyimpanan({required TransactionsCompanion dataTransaksi, required List<TransactionItemsCompanion> itemTransaksi}) async {
     await _pastikanCompanionTerbuka(date: dataTransaksi.date, createdAt: dataTransaksi.createdAt, aksi: 'Faktur customer'); // [CERMIN-LABA]
+    // [HARGA-FAKTUR] BEP merah menolak simpan di jalur bersama:
+    // harga per faktur bebas di atas BEP, di bawah BEP ditolak
+    // menyebut barangnya, data tidak berubah.
+    for (final item in itemTransaksi) {
+      final prod = await productDao.getProductById(item.productId.value);
+      if (prod == null || prod.buyPrice <= 0) continue;
+      final faktor = item.conversionFactor.value;
+      final bep = prod.buyPrice * 1.1 * faktor;
+      if (item.appliedTierPrice.value < bep - 0.01) {
+        throw Exception(
+            'Harga ${prod.name} di bawah BEP ${bep.round()}, simpan ditolak');
+      }
+    }
     await transaction(() async {
       // [STOK-TIDAK-MINUS] Kecukupan semua baris (digabung per
       // barang) dicek sebelum mutasi apa pun; stok hasil penjualan

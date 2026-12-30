@@ -44,10 +44,16 @@ class _Baris {
   // satuan dasar, perilaku persis seperti sebelum ada pemilih satuan.
   final String satuanNama;
   final double faktor;
+  // [HARGA-FAKTUR] HPP + BEP per satuan terpilih, patokan subsidi
+  // silang di faktur ini saja. Harga di bawah BEP ditolak simpan.
+  final double hpp;
+  final double bep;
   const _Baris(this.produk, this.qty, this.harga,
-      {this.satuanNama = '', this.faktor = 1});
+      {this.satuanNama = '', this.faktor = 1, this.hpp = 0, this.bep = 0});
   String get namaSatuan => satuanNama.isEmpty ? produk.unit : satuanNama;
   double get subtotal => qty * harga;
+  double get laba => qty * (harga - hpp);
+  bool get diBawahBepBaris => bep > 0 && harga < bep - 0.01;
 }
 
 class FormSatuPintuPage extends ConsumerStatefulWidget {
@@ -669,7 +675,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   /// tambahan: dialog persis seperti dulu.
   Future<_Baris?> _dialogBaris(
       ProductData p, double hargaAwal, String labelHarga,
-      {bool jual = true}) async {
+      {bool jual = true, _Baris? awal}) async {
     final hargaMulai = hargaAwal;
     final satuanTambahan = await (_db.select(_db.productUnits)
           ..where((t) => t.productId.equals(p.id)))
@@ -699,8 +705,26 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
           ),
     ];
     var terpilih = 0;
-    final qtyC = TextEditingController(text: '1');
-    final hargaC = TextEditingController(text: _teksRupiah(hargaMulai));
+    if (awal != null) {
+      final idx = pilihan.indexWhere((e) => e.$1 == awal.namaSatuan);
+      if (idx >= 0) terpilih = idx;
+    }
+    final qtyC = TextEditingController(
+        text: awal == null ? '1' : awal.qty == awal.qty.roundToDouble() ? awal.qty.toInt().toString() : awal.qty.toString().replaceAll('.', ','));
+    final hargaC = TextEditingController(
+        text: _teksRupiah(awal?.harga ?? hargaMulai));
+    // [HARGA-FAKTUR] Harga level hanya saran awal per faktur:
+    // Umum/TB Level 2/1/TOP bisa dipilih, atau ketik bebas.
+    // Kosong di master = ikut Umum, seperti jalur lama.
+    double tierAtauUmum(double v) => v > 0 ? v : umum;
+    final opsiLevel = <(String, double)>[
+      ('Umum', umum),
+      ('TB Level 2', tierAtauUmum(p.sellPriceTier1)),
+      ('TB Level 1', tierAtauUmum(p.sellPriceTier2)),
+      ('TB TOP LEVEL', tierAtauUmum(p.sellPriceTier3)),
+    ];
+    final hppDasar = p.buyPrice;
+    final bepDasar = bepDariHpp(hppDasar);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -734,25 +758,97 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 autofocus: true,
+                onChanged: (_) => setD(() {}),
                 decoration: InputDecoration(
                     labelText: pilihan.length > 1
                         ? 'Qty (${pilihan[terpilih].$1})'
                         : 'Qty')),
+            if (jual) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final opsi in opsiLevel)
+                    Builder(builder: (_) {
+                      final skala = hargaAwal > 0
+                          ? pilihan[terpilih].$3 / hargaAwal
+                          : pilihan[terpilih].$2;
+                      final hargaOpsi = opsi.$2 * skala;
+                      final hargaKini = double.tryParse(hargaC.text
+                              .replaceAll('.', '')
+                              .replaceAll(',', '.')) ??
+                          0;
+                      return ChoiceChip(
+                        label: Text('${opsi.$1} ${_rp(hargaOpsi)}',
+                            style: const TextStyle(fontSize: 11)),
+                        selected: (hargaKini - hargaOpsi).abs() < 0.5,
+                        onSelected: (_) => setD(
+                            () => hargaC.text = _teksRupiah(hargaOpsi)),
+                      );
+                    }),
+                ]),
+              ),
+            ],
             TextField(
                 controller: hargaC,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [_FormatRupiah()],
+                onChanged: (_) => setD(() {}),
                 decoration: InputDecoration(
                     labelText: labelHarga, prefixText: 'Rp ')),
+            if (jual)
+              Builder(builder: (_) {
+                final faktor = pilihan[terpilih].$2;
+                final bepSatuan = bepDasar * faktor;
+                final hargaKini = double.tryParse(hargaC.text
+                        .replaceAll('.', '')
+                        .replaceAll(',', '.')) ??
+                    0;
+                final qtyKini =
+                    double.tryParse(qtyC.text.replaceAll(',', '.')) ?? 0;
+                final bawah = bepSatuan > 0 && hargaKini < bepSatuan - 0.01;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'HPP ${_rp(hppDasar * faktor)} · BEP ${_rp(bepSatuan)}'
+                      '${bawah ? ' · di bawah BEP, simpan ditolak' : ' · laba baris ${_rp(qtyKini * (hargaKini - hppDasar * faktor))}'}',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight:
+                              bawah ? FontWeight.bold : FontWeight.normal,
+                          color: bawah
+                              ? Colors.red.shade700
+                              : Colors.grey.shade700),
+                    ),
+                  ),
+                );
+              }),
           ]),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('Batal')),
             ElevatedButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Tambah')),
+                onPressed: () {
+                  if (jual) {
+                    final hargaKini = double.tryParse(hargaC.text
+                            .replaceAll('.', '')
+                            .replaceAll(',', '.')) ??
+                        0;
+                    final bepSatuan = bepDasar * pilihan[terpilih].$2;
+                    if (bepSatuan > 0 && hargaKini < bepSatuan - 0.01) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(
+                              'Harga ${p.name} di bawah BEP ${_rp(bepSatuan)}, simpan ditolak')));
+                      return;
+                    }
+                  }
+                  Navigator.pop(ctx, true);
+                },
+                child: Text(awal == null ? 'Tambah' : 'Simpan')),
           ],
         ),
       ),
@@ -766,11 +862,20 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       _pesan('Qty dan harga harus lebih dari 0', error: true);
       return null;
     }
+    final bepSatuan = bepDasar * pilihan[terpilih].$2;
+    if (jual && bepSatuan > 0 && harga < bepSatuan - 0.01) {
+      _pesan('Harga ${p.name} di bawah BEP ${_rp(bepSatuan)}, simpan ditolak',
+          error: true);
+      return null;
+    }
     return _Baris(p, qty, harga,
-        satuanNama: pilihan[terpilih].$1, faktor: pilihan[terpilih].$2);
+        satuanNama: pilihan[terpilih].$1,
+        faktor: pilihan[terpilih].$2,
+        hpp: hppDasar * pilihan[terpilih].$2,
+        bep: bepSatuan);
   }
 
-  List<Widget> _daftarBaris(List<_Baris> items) {
+  List<Widget> _daftarBaris(List<_Baris> items, {bool jual = false}) {
     if (items.isEmpty) {
       return const [
         Padding(
@@ -780,27 +885,48 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         ),
       ];
     }
-    return items
-        .map((b) => Card(
-              child: ListTile(
-                dense: true,
-                title: Text(
-                    '${b.produk.name}  x${b.qty}${b.faktor != 1 ? ' ${b.namaSatuan}' : ''}',
-                    style: const TextStyle(fontSize: 13)),
-                subtitle: Text('${_rp(b.harga)} / ${b.namaSatuan}',
-                    style: const TextStyle(fontSize: 11)),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_rp(b.subtotal),
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 13)),
-                  IconButton(
-                    icon: const Icon(Icons.delete, color: Colors.red, size: 20),
-                    onPressed: () => setState(() => items.remove(b)),
-                  ),
-                ]),
-              ),
-            ))
-        .toList();
+    return items.asMap().entries.map((e) {
+      final b = e.value;
+      return Card(
+        child: ListTile(
+          dense: true,
+          // [HARGA-FAKTUR] Tap baris jual = edit qty/harga faktur ini.
+          onTap: jual
+              ? () async {
+                  final baru = await _dialogBaris(
+                      b.produk, _hargaTier(b.produk), 'Harga Jual',
+                      awal: b);
+                  if (baru != null) {
+                    setState(() => items[e.key] = baru);
+                  }
+                }
+              : null,
+          title: Text(
+              '${b.produk.name}  x${b.qty}${b.faktor != 1 ? ' ${b.namaSatuan}' : ''}',
+              style: const TextStyle(fontSize: 13)),
+          subtitle: Text(
+              jual
+                  ? '${_rp(b.harga)} / ${b.namaSatuan} · BEP ${_rp(b.bep)}${b.diBawahBepBaris ? ' · di bawah BEP' : ''} · laba ${_rp(b.laba)}'
+                  : '${_rp(b.harga)} / ${b.namaSatuan}',
+              style: TextStyle(
+                  fontSize: 11,
+                  color: b.diBawahBepBaris ? Colors.red.shade700 : null,
+                  fontWeight:
+                      b.diBawahBepBaris ? FontWeight.bold : FontWeight.normal)),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(_rp(b.subtotal),
+                style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: b.diBawahBepBaris ? Colors.red.shade700 : null)),
+            IconButton(
+              icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+              onPressed: () => setState(() => items.remove(b)),
+            ),
+          ]),
+        ),
+      );
+    }).toList();
   }
 
   Widget _kotakTotal(String label, double nilai, {Color? warna}) {
@@ -1056,7 +1182,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
             }),
           ),
       ]),
-      ..._daftarBaris(_itemJual),
+      ..._daftarBaris(_itemJual, jual: true),
       SizedBox(
         width: double.infinity,
         child: OutlinedButton.icon(
@@ -1072,6 +1198,12 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       ),
       const SizedBox(height: 10),
       _kotakTotal('Total', total),
+      if (_itemJual.isNotEmpty)
+        _kotakTotal('Laba Total Faktur',
+            _itemJual.fold(0.0, (s, b) => s + b.laba),
+            warna: _itemJual.fold(0.0, (s, b) => s + b.laba) < 0
+                ? Colors.red
+                : Colors.green.shade700),
       const Text('Kategori Bayar',
           style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
       const SizedBox(height: 6),
@@ -1113,6 +1245,16 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       _pesan('Item masih kosong', error: true);
       return;
     }
+    // [HARGA-FAKTUR] BEP merah menolak simpan, subsidi silang
+    // bermain di atas BEP.
+    for (final b in _itemJual) {
+      if (b.diBawahBepBaris) {
+        _pesan(
+            'Harga ${b.produk.name} di bawah BEP ${_rp(b.bep)}, simpan ditolak',
+            error: true);
+        return;
+      }
+    }
     final total = _itemJual.fold(0.0, (s, b) => s + b.subtotal);
     final cash = _tempoJualHari == 0;
     final hariTempo = _hariTempo(_tempoJualHari, _tempoJualCustomC);
@@ -1131,6 +1273,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     }
     final invoice = 'TRX-${_cap()}';
     // Jalur lama: header + item + mutasi penjualan + piutang dalam 1 transaksi.
+    try {
     await _db.prosesTransaksiPenyimpanan(
       dataTransaksi: TransactionsCompanion.insert(
         id: invoice,
@@ -1172,6 +1315,10 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
               ))
           .toList(),
     );
+    } catch (e) {
+      _pesan('Gagal: ${'$e'.replaceFirst('Exception: ', '')}', error: true);
+      return;
+    }
     _pesan('Faktur $invoice tersimpan, total ${_rp(total)}'
         '${sisa > 0 ? ', sisa piutang ${_rp(sisa)} tempo $hariTempo hari' : ', lunas'}');
     setState(() {
