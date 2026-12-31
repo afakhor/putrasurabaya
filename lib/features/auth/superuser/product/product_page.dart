@@ -50,13 +50,6 @@ class _ProductPageState extends ConsumerState<ProductPage> {
     });
   }
 
-  String _sku5(String? code) {
-    if (code == null || code.isEmpty) return '00000';
-    final c = code.replaceAll(RegExp(r'[^0-9A-Z]'), '');
-    if (c.length <= 5) return c;
-    return c.substring(c.length - 5);
-  }
-
   Future<Map<String, double>> _getStockSummary(String productId) async {
     final db = ref.read(localDatabaseProvider);
     final all = await (db.select(db.stockMutations)..where((t) => t.productId.equals(productId))).get();
@@ -109,7 +102,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
       ),
       child: Center(
-        child: Text('${p.name}\n${_sku5(p.code)}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        child: Text(p.name, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       ),
     );
   }
@@ -141,7 +134,6 @@ class _ProductPageState extends ConsumerState<ProductPage> {
           Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
           const SizedBox(height: 12),
           Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          Text('SKU: ${p.code} | Rak: ${p.rackLocation?? '-'}', style: const TextStyle(fontSize: 14, color: Colors.grey)),
           const SizedBox(height: 16),
           Row(children: [
             Expanded(child: _stockBox('SISA STOCK', '${summary['sisa']!.toInt()} ${p.unit}', Colors.green, Icons.inventory_2_rounded)),
@@ -326,10 +318,10 @@ class _ProductPageState extends ConsumerState<ProductPage> {
               if (terpilih != null)
                 Text(widget.salesman
                     // [KATALOG-SALESMAN] info tanpa HPP.
-                    ? '${terpilih.name} • SKU ${terpilih.code ?? '-'} • '
+                    ? '${terpilih.name} • '
                         'Stok ${terpilih.stock} ${terpilih.unit} • '
                         'Jual ${formatRupiah(terpilih.sellPriceGeneral > 0 ? terpilih.sellPriceGeneral : terpilih.sellPrice)}'
-                    : '${terpilih.name} • SKU ${terpilih.code ?? '-'} • '
+                    : '${terpilih.name} • '
                         'Stok ${terpilih.stock} ${terpilih.unit} • '
                         'Jual ${formatRupiah(terpilih.sellPriceGeneral > 0 ? terpilih.sellPriceGeneral : terpilih.sellPrice)} • '
                         'HPP ${formatRupiah(terpilih.buyPrice)}')
@@ -436,10 +428,10 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             if (_filter == 'Stok Ada' && p.stock <= 0) return false;
             if (_filter == 'Stok Nipis' && !nipis(p)) return false;
             if (query.isEmpty) return true;
-            return p.name.toLowerCase().contains(query) || (p.code?? '').toLowerCase().contains(query);
+            return p.name.toLowerCase().contains(query);
           }).toList();
           return Column(children: [
-            Container(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: TextField(controller: _searchCtrl, onChanged: _onSearchChanged, decoration: InputDecoration(hintText: 'Cari Perkakas / SKU...', prefixIcon: const Icon(Icons.search, color: Color(0xFF00A65A)), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), filled: true))),
+            Container(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: TextField(controller: _searchCtrl, onChanged: _onSearchChanged, decoration: InputDecoration(hintText: 'Cari Perkakas...', prefixIcon: const Icon(Icons.search, color: Color(0xFF00A65A)), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), filled: true))),
             Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Wrap(spacing: 6, children: [
               for (final f in const ['Semua', 'Stok Ada', 'Stok Nipis'])
                 ChoiceChip(label: Text(f), selected: _filter == f, onSelected: (_) => setState(() => _filter = f)),
@@ -460,8 +452,6 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                   Expanded(child: Padding(padding: const EdgeInsets.all(8), child: Row(children: [
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('SKU:\n${p.code?? '-'}', maxLines: 2, style: const TextStyle(fontSize: 11, color: Colors.grey))),
-                      Text('Rak:${p.rackLocation?? '-'}', style: const TextStyle(fontSize: 12)),
                       const Divider(height: 8),
                       FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Sisa:\n${p.stock.toInt()} ${p.unit}', maxLines: 2, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: nipis(p) ? Colors.red : Colors.green))),
                     ])),
@@ -552,7 +542,7 @@ class _FormMasterBarangSheetState extends ConsumerState<FormMasterBarangSheet> {
     return Scaffold(backgroundColor: Colors.white, appBar: AppBar(backgroundColor: Colors.white, title: Text(state.isEditMode? 'Edit Harga Jual Barang' : 'Edit Harga Jual Barang', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)), actions: [IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context))]), body: ListView(padding: const EdgeInsets.all(16), children: [
       const Text('Pilih Barang Master', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
       const SizedBox(height: 8),
-      allProducts.when(data: (list) => DropdownButtonFormField<String>(value: state.id.isEmpty? null : list.any((e) => e.id == state.id)? state.id : null, decoration: const InputDecoration(labelText: 'Pilih Barang *', border: OutlineInputBorder(), prefixIcon: Icon(Icons.inventory)), items: list.map((p) => DropdownMenuItem<String>(value: p.id, child: Text('${p.code?? ''} - ${p.name}', style: const TextStyle(fontSize: 11)))).toList(), onChanged: (id) async { if (id == null) return; final db = ref.read(localDatabaseProvider); final prod = await db.productDao.getProductById(id); if (prod!= null) { final units = await (db.select(db.productUnits)..where((t) => t.productId.equals(prod.id))).get(); final variants = await (db.select(db.productVariants)..where((t) => t.productId.equals(prod.id))).get(); final assets = await (db.select(db.productAssets)..where((t) => t.productId.equals(prod.id))).get(); notifier.setProduct(prod, units, variants, assets.map((e) => e.imagePath).toList()); } },), loading: () => const LinearProgressIndicator(), error: (e, s) => Text('Error $e')),
+      allProducts.when(data: (list) => DropdownButtonFormField<String>(value: state.id.isEmpty? null : list.any((e) => e.id == state.id)? state.id : null, decoration: const InputDecoration(labelText: 'Pilih Barang *', border: OutlineInputBorder(), prefixIcon: Icon(Icons.inventory)), items: list.map((p) => DropdownMenuItem<String>(value: p.id, child: Text(p.name, style: const TextStyle(fontSize: 11)))).toList(), onChanged: (id) async { if (id == null) return; final db = ref.read(localDatabaseProvider); final prod = await db.productDao.getProductById(id); if (prod!= null) { final units = await (db.select(db.productUnits)..where((t) => t.productId.equals(prod.id))).get(); final variants = await (db.select(db.productVariants)..where((t) => t.productId.equals(prod.id))).get(); final assets = await (db.select(db.productAssets)..where((t) => t.productId.equals(prod.id))).get(); notifier.setProduct(prod, units, variants, assets.map((e) => e.imagePath).toList()); } },), loading: () => const LinearProgressIndicator(), error: (e, s) => Text('Error $e')),
       const SizedBox(height: 12),
       if (state.id.isNotEmpty)...[
         _buildHargaInput(label: 'Harga TB Level 3 *', harga: state.sellPriceGeneral, margin: state.marginGeneral, laba: state.labaGeneral, onChanged: (v) => notifier.updateField(sellPriceGeneral: v)),

@@ -4,23 +4,23 @@ import 'package:drift/drift.dart' hide Column;
 import '../../../../core/database/local_database.dart';
 
 class ProductFormState {
-  final String id; final String code; final String name; final String shortName;
+  final String id; final String name; final String shortName;
   final String barcode; final String description; final String categoryId;
   final String brand; final String unit; final double buyPrice;
   final double sellPriceGeneral; final double sellPriceTier1; final double sellPriceTier2; final double sellPriceTier3;
   final double stock; final double minStock; final double maxStock;
-  final bool allowMinusStock; final String rackLocation; final String statusActive;
+  final bool allowMinusStock; final String statusActive;
   final List<ProductUnitData> units;
   final List<ProductVariantData> variants;
   final List<String> imagePaths;
   final bool isEditMode;
 
   ProductFormState({
-    required this.id, this.code='', this.name='', this.shortName='', this.barcode='', this.description='',
+    required this.id, this.name='', this.shortName='', this.barcode='', this.description='',
     this.categoryId='Perkakas Tangan', this.brand='', this.unit='Pcs',
     this.buyPrice=0, this.sellPriceGeneral=0, this.sellPriceTier1=0, this.sellPriceTier2=0, this.sellPriceTier3=0,
     this.stock=0, this.minStock=5, this.maxStock=100, this.allowMinusStock=false,
-    this.rackLocation='', this.statusActive='aktif',
+    this.statusActive='aktif',
     this.units=const [], this.variants=const [], this.imagePaths=const [], this.isEditMode=false,
   });
 
@@ -36,17 +36,17 @@ class ProductFormState {
   double get labaTier3 => laba(sellPriceTier3);
 
   ProductFormState copyWith({
-    String? id, code, name, shortName, barcode, description, categoryId, brand, unit, rackLocation, statusActive,
+    String? id, name, shortName, barcode, description, categoryId, brand, unit, statusActive,
     double? buyPrice, sellPriceGeneral, sellPriceTier1, sellPriceTier2, sellPriceTier3, stock, minStock, maxStock,
     bool? allowMinusStock, List<ProductUnitData>? units, List<ProductVariantData>? variants, List<String>? imagePaths, bool? isEditMode,
   })=> ProductFormState(
-    id: id??this.id, code: code??this.code, name: name??this.name, shortName: shortName??this.shortName,
+    id: id??this.id, name: name??this.name, shortName: shortName??this.shortName,
     barcode: barcode??this.barcode, description: description??this.description, categoryId: categoryId??this.categoryId,
     brand: brand??this.brand, unit: unit??this.unit, buyPrice: buyPrice??this.buyPrice,
     sellPriceGeneral: sellPriceGeneral??this.sellPriceGeneral, sellPriceTier1: sellPriceTier1??this.sellPriceTier1,
     sellPriceTier2: sellPriceTier2??this.sellPriceTier2, sellPriceTier3: sellPriceTier3??this.sellPriceTier3,
     stock: stock??this.stock, minStock: minStock??this.minStock, maxStock: maxStock??this.maxStock,
-    allowMinusStock: allowMinusStock??this.allowMinusStock, rackLocation: rackLocation??this.rackLocation,
+    allowMinusStock: allowMinusStock??this.allowMinusStock,
     statusActive: statusActive??this.statusActive, units: units??this.units, variants: variants??this.variants,
     imagePaths: imagePaths??this.imagePaths, isEditMode: isEditMode??this.isEditMode,
   );
@@ -58,19 +58,19 @@ class ProductFormNotifier extends StateNotifier<ProductFormState> {
 
   void setProduct(ProductData p, List<ProductUnitData> units, List<ProductVariantData> variants, List<String> images){
     state=ProductFormState(
-      id: p.id, code: p.code??'', name: p.name, shortName: p.shortName??'', barcode: p.barcode??'', description: p.description??'',
+      id: p.id, name: p.name, shortName: p.shortName??'', barcode: p.barcode??'', description: p.description??'',
       categoryId: p.categoryId, brand: p.brand??'', unit: p.unit, buyPrice: p.buyPrice,
       sellPriceGeneral: p.sellPriceGeneral, sellPriceTier1: p.sellPriceTier1, sellPriceTier2: p.sellPriceTier2, sellPriceTier3: p.sellPriceTier3,
       stock: p.stock, minStock: p.minStock, maxStock: p.maxStock,
-      allowMinusStock: p.allowMinusStock, rackLocation: p.rackLocation??'', statusActive: p.statusActive,
+      allowMinusStock: p.allowMinusStock, statusActive: p.statusActive,
       units: units, variants: variants, imagePaths: images, isEditMode: true,
     );
   }
 
   void resetForm()=> state=ProductFormState(id: '');
 
-  void updateField({String? name, code, barcode, description, categoryId, brand, unit, rackLocation, double? buyPrice, sellPriceGeneral, sellPriceTier1, sellPriceTier2, sellPriceTier3, stock, minStock}){
-    state=state.copyWith(name: name, code: code, barcode: barcode, description: description, categoryId: categoryId, brand: brand, unit: unit, rackLocation: rackLocation, buyPrice: buyPrice, sellPriceGeneral: sellPriceGeneral, sellPriceTier1: sellPriceTier1, sellPriceTier2: sellPriceTier2, sellPriceTier3: sellPriceTier3, stock: stock, minStock: minStock);
+  void updateField({String? name, barcode, description, categoryId, brand, unit, double? buyPrice, sellPriceGeneral, sellPriceTier1, sellPriceTier2, sellPriceTier3, stock, minStock}){
+    state=state.copyWith(name: name, barcode: barcode, description: description, categoryId: categoryId, brand: brand, unit: unit, buyPrice: buyPrice, sellPriceGeneral: sellPriceGeneral, sellPriceTier1: sellPriceTier1, sellPriceTier2: sellPriceTier2, sellPriceTier3: sellPriceTier3, stock: stock, minStock: minStock);
   }
 
   Future<bool> saveProduct() async {

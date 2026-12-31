@@ -104,8 +104,18 @@ class BskrService {
       }
       for (final e in tabel.entries) {
         if (!dikenal.contains(e.key)) continue;
+        // File .bskr lama boleh membawa kolom yang sudah dihapus
+        // dari skema (mis. rak/SKU barang): saring ke kolom yang
+        // ada sekarang supaya restore lama tetap jalan.
+        final info = await db
+            .customSelect('PRAGMA table_info("${e.key}")')
+            .get();
+        final kolomAda = info.map((r) => r.read<String>('name')).toSet();
         for (final baris in e.value as List) {
-          final kolom = (baris as Map<String, dynamic>).keys.toList();
+          final kolom = (baris as Map<String, dynamic>)
+              .keys
+              .where(kolomAda.contains)
+              .toList();
           if (kolom.isEmpty) continue;
           final tanda = List.filled(kolom.length, '?').join(',');
           await db.customStatement(

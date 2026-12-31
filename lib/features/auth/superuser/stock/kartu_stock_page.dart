@@ -32,7 +32,7 @@ class KartuStockPage extends ConsumerWidget {
         prodStream.when(
           data: (ProductData? p)=> p==null? const SizedBox(): Padding(
             padding: const EdgeInsets.all(12),
-            child: Card(color: Colors.green.withOpacity(0.1), child: ListTile(title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)), subtitle: Text('Stok: ${p.stock} ${p.unit} • Rak: ${p.rackLocation??'-'} • HPP MA: ${p.buyPrice}')))),
+            child: Card(color: Colors.green.withOpacity(0.1), child: ListTile(title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)), subtitle: Text('Stok: ${p.stock} ${p.unit} • HPP MA: ${p.buyPrice}')))),
           loading: ()=> const SizedBox(), error: (_,__)=> const SizedBox()
         ),
         Expanded(child: kartu.when(

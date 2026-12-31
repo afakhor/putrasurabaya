@@ -3,7 +3,6 @@ import 'package:drift/drift.dart';
 @DataClassName('ProductData')
 class Products extends Table {
   TextColumn get id => text()();
-  TextColumn get code => text().nullable()();
   TextColumn get name => text()();
   TextColumn get shortName => text().nullable()();
   TextColumn get barcode => text().nullable()();
@@ -11,7 +10,6 @@ class Products extends Table {
   TextColumn get categoryId => text().withDefault(const Constant('Umum'))();
   TextColumn get subCategory => text().nullable()();
   TextColumn get brand => text().nullable()();
-  TextColumn get warehouseLocation => text().nullable()();
   TextColumn get tags => text().nullable()();
   // HPP
   RealColumn get buyPrice => real().withDefault(const Constant(0))();
@@ -31,7 +29,6 @@ class Products extends Table {
   RealColumn get maxStock => real().withDefault(const Constant(100))();
   BoolColumn get allowMinusStock => boolean().withDefault(const Constant(false))();
   TextColumn get unit => text().withDefault(const Constant('Pcs'))();
-  TextColumn get rackLocation => text().nullable()();
   RealColumn get weight => real().withDefault(const Constant(0))();
   TextColumn get dimensions => text().nullable()();
   RealColumn get ppnPercent => real().withDefault(const Constant(0))();
@@ -70,7 +67,6 @@ class ProductUnits extends Table {
 class ProductVariants extends Table {
   TextColumn get id => text()();
   TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.cascade)();
-  TextColumn get skuVariant => text()();
   TextColumn get variantName => text()();
   TextColumn get barcode => text().nullable()();
   RealColumn get stock => real().withDefault(const Constant(0))();

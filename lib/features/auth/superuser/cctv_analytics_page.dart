@@ -119,12 +119,12 @@ class _CctvAnalyticsPageState extends ConsumerState<CctvAnalyticsPage> {
   String _getHint(){
     switch(_mode){
       case MataElangMode.omset: return 'Cari faktur / customer / sales';
-      case MataElangMode.item: return 'Cari kode / nama / customer / rak';
-      case MataElangMode.supplier: return 'Cari supplier / kode';
-      case MataElangMode.hargaBocor: return 'Cari kode / customer';
+      case MataElangMode.item: return 'Cari nama barang / customer';
+      case MataElangMode.supplier: return 'Cari nama barang';
+      case MataElangMode.hargaBocor: return 'Cari barang / customer';
       case MataElangMode.piutang: return 'Cari customer / faktur';
       case MataElangMode.customerSultan: return 'Cari customer sultan';
-      case MataElangMode.hargaHistory: return 'Cari kode / nama';
+      case MataElangMode.hargaHistory: return 'Cari nama barang';
     }
   }
 
@@ -198,7 +198,7 @@ class _CctvAnalyticsPageState extends ConsumerState<CctvAnalyticsPage> {
           try{
             final oldV=jsonDecode(log.oldValue??'{}') as Map<String,dynamic>;
             final newV=jsonDecode(log.newValue??'{}') as Map<String,dynamic>;
-            return ListTile(dense: true, title: Text("${_safeJson(oldV,'code')} ${_safeJson(oldV,'name')} | Cust:${_safeJson(newV,'customer')} | Tier:${_safeJson(newV,'tier')}", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold), maxLines: 1), subtitle: Text("Tgl:${_dateFmt.format(log.createdAt)} | HPP MA ${_currency.format(newV['hpp_ma']?? oldV['hpp_ma']??0)} | Jual ${_currency.format(newV['harga_jual']??0)} x${newV['qty']??0} | Sales:${_safe6(log.userId)} | Faktur:${_safeJson(newV,'ref').isEmpty? (log.referenceId??''): _safeJson(newV,'ref')} | Stok ${oldV['stock']??''}->${newV['stock']??''}", style: const TextStyle(fontSize: 8)));
+            return ListTile(dense: true, title: Text("${_safeJson(oldV,'name')} | Cust:${_safeJson(newV,'customer')} | Tier:${_safeJson(newV,'tier')}", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold), maxLines: 1), subtitle: Text("Tgl:${_dateFmt.format(log.createdAt)} | HPP MA ${_currency.format(newV['hpp_ma']?? oldV['hpp_ma']??0)} | Jual ${_currency.format(newV['harga_jual']??0)} x${newV['qty']??0} | Sales:${_safe6(log.userId)} | Faktur:${_safeJson(newV,'ref').isEmpty? (log.referenceId??''): _safeJson(newV,'ref')} | Stok ${oldV['stock']??''}->${newV['stock']??''}", style: const TextStyle(fontSize: 8)));
           }catch(_){ return ListTile(title: Text(log.description??'', style: const TextStyle(fontSize: 8))); }
         });
       },
@@ -212,14 +212,14 @@ class _CctvAnalyticsPageState extends ConsumerState<CctvAnalyticsPage> {
         final Map<String, Map<String,dynamic>> perProduk={}; final cutoff=DateTime.now().subtract(const Duration(days: 60));
         for(var log in snap.data!){
           try{
-            final oldV=jsonDecode(log.oldValue??'{}') as Map<String,dynamic>; final newV=jsonDecode(log.newValue??'{}') as Map<String,dynamic>; final code=oldV['code']?.toString()??'UNKNOWN';
-            perProduk.putIfAbsent(code, ()=> {'code': code, 'name': oldV['name']??'', 'masuk':0.0, 'keluar':0.0, 'trx':0, 'jual':0.0, 'kategori': oldV['category']??''});
-            if(log.actionType.contains('KULAK')) perProduk[code]!['masuk']=(perProduk[code]!['masuk'] as double)+((newV['qty']??0) as num).toDouble().abs();
-            if(log.actionType.contains('JUAL') && log.createdAt.isAfter(cutoff)){ perProduk[code]!['keluar']=(perProduk[code]!['keluar'] as double)+((newV['qty']??0) as num).toDouble().abs(); perProduk[code]!['trx']=(perProduk[code]!['trx'] as int)+1; perProduk[code]!['jual']=(perProduk[code]!['jual'] as double)+((newV['harga_jual']??0) as num).toDouble()*((newV['qty']??0) as num).toDouble().abs(); }
+            final oldV=jsonDecode(log.oldValue??'{}') as Map<String,dynamic>; final newV=jsonDecode(log.newValue??'{}') as Map<String,dynamic>; final nama=oldV['name']?.toString()??'UNKNOWN';
+            perProduk.putIfAbsent(nama, ()=> {'name': nama, 'masuk':0.0, 'keluar':0.0, 'trx':0, 'jual':0.0, 'kategori': oldV['category']??''});
+            if(log.actionType.contains('KULAK')) perProduk[nama]!['masuk']=(perProduk[nama]!['masuk'] as double)+((newV['qty']??0) as num).toDouble().abs();
+            if(log.actionType.contains('JUAL') && log.createdAt.isAfter(cutoff)){ perProduk[nama]!['keluar']=(perProduk[nama]!['keluar'] as double)+((newV['qty']??0) as num).toDouble().abs(); perProduk[nama]!['trx']=(perProduk[nama]!['trx'] as int)+1; perProduk[nama]!['jual']=(perProduk[nama]!['jual'] as double)+((newV['harga_jual']??0) as num).toDouble()*((newV['qty']??0) as num).toDouble().abs(); }
           }catch(_){}
         }
         var list=perProduk.values.toList(); if(_selectedCategoryId!='SEMUA') list=list.where((e)=> (e['kategori'] as String).contains(_selectedCategoryId)).toList(); list.sort((a,b)=> (b['trx'] as int).compareTo(a['trx'] as int));
-        return ListView.builder(itemCount: list.length, itemBuilder: (c,i){ final p=list[i]; final trx=p['trx'] as int; final isSlow=trx<3; final isFast=trx>10; return ListTile(dense: true, leading: CircleAvatar(radius: 14, backgroundColor: isSlow? Colors.red: isFast? Colors.green: Colors.grey, child: Text(isSlow? 'S': isFast? 'F':'N', style: const TextStyle(color: Colors.white, fontSize: 10))), title: Text("${p['code']} ${p['name']} | ${isSlow? 'SLOW': isFast? 'FAST':'NORMAL'} | $trx x /2bln", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)), subtitle: Text("Masuk ${p['masuk']} | Keluar ${p['keluar']} | Turnover ${p['masuk']>0? ((p['keluar']/p['masuk'])*100).toStringAsFixed(1):0}% | Revenue ${_currency.format(p['jual'])}", style: const TextStyle(fontSize: 8))); });
+        return ListView.builder(itemCount: list.length, itemBuilder: (c,i){ final p=list[i]; final trx=p['trx'] as int; final isSlow=trx<3; final isFast=trx>10; return ListTile(dense: true, leading: CircleAvatar(radius: 14, backgroundColor: isSlow? Colors.red: isFast? Colors.green: Colors.grey, child: Text(isSlow? 'S': isFast? 'F':'N', style: const TextStyle(color: Colors.white, fontSize: 10))), title: Text("${p['name']} | ${isSlow? 'SLOW': isFast? 'FAST':'NORMAL'} | $trx x /2bln", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)), subtitle: Text("Masuk ${p['masuk']} | Keluar ${p['keluar']} | Turnover ${p['masuk']>0? ((p['keluar']/p['masuk'])*100).toStringAsFixed(1):0}% | Revenue ${_currency.format(p['jual'])}", style: const TextStyle(fontSize: 8))); });
       },
     );
   }
@@ -293,7 +293,7 @@ class _CctvAnalyticsPageState extends ConsumerState<CctvAnalyticsPage> {
           final log=logs[i];
           try{
             final oldV=jsonDecode(log.oldValue??'{}') as Map<String,dynamic>; final newV=jsonDecode(log.newValue??'{}') as Map<String,dynamic>;
-            return ListTile(dense: true, title: Text("${_safeJson(oldV,'code')} | HPP ${_safeJson(oldV,'hpp_ma')}->${_safeJson(newV,'hpp_ma').isEmpty? _safeJson(newV,'hpp_masuk'): _safeJson(newV,'hpp_ma')} | Jual ${_safeJson(oldV,'harga')}->${_safeJson(newV,'harga_jual')}", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)), subtitle: Text("${_dateFmt.format(log.createdAt)} | ${_safe6(log.userId)} | Kat:${_safeJson(oldV,'category')}", style: const TextStyle(fontSize: 8)));
+            return ListTile(dense: true, title: Text("${_safeJson(oldV,'name')} | HPP ${_safeJson(oldV,'hpp_ma')}->${_safeJson(newV,'hpp_ma').isEmpty? _safeJson(newV,'hpp_masuk'): _safeJson(newV,'hpp_ma')} | Jual ${_safeJson(oldV,'harga')}->${_safeJson(newV,'harga_jual')}", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)), subtitle: Text("${_dateFmt.format(log.createdAt)} | ${_safe6(log.userId)} | Kat:${_safeJson(oldV,'category')}", style: const TextStyle(fontSize: 8)));
           }catch(_){ return ListTile(title: Text(log.description??'', style: const TextStyle(fontSize: 8))); }
         });
       },

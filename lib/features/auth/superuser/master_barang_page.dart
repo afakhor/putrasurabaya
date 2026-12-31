@@ -23,13 +23,6 @@ class MasterBarangPageFinal extends ConsumerStatefulWidget {
 class _MasterFinalState extends ConsumerState<MasterBarangPageFinal> {
   String q = '';
 
-  String _sku5(String? code){
-    if(code==null || code.isEmpty) return '00000';
-    final c = code.replaceAll(RegExp(r'[^0-9A-Z]'), '');
-    if(c.length<=5) return c;
-    return c.substring(c.length-5);
-  }
-
   Future<Map<String,double>> _getStockSummary(String productId) async {
     final db = ref.read(localDatabaseProvider);
     final all = await (db.select(db.stockMutations)..where((t)=> t.productId.equals(productId))).get();
@@ -67,7 +60,7 @@ class _MasterFinalState extends ConsumerState<MasterBarangPageFinal> {
     return Container(
       width: double.infinity, height: 130,
       decoration: BoxDecoration(color: Colors.primaries[p.name.hashCode % Colors.primaries.length].shade100, borderRadius: const BorderRadius.vertical(top: Radius.circular(16))),
-      child: Center(child: Text('${p.name}\n${_sku5(p.code)}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, height: 1.3))), // 16px
+      child: Center(child: Text(p.name, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, height: 1.3))), // 16px
     );
   }
 
@@ -84,7 +77,6 @@ class _MasterFinalState extends ConsumerState<MasterBarangPageFinal> {
           Container(width:40,height:4,decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
           const SizedBox(height:12),
           Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)), // 18px
-          Text('SKU: ${p.code} | Rak: ${p.rackLocation??'-'}', style: const TextStyle(fontSize: 14, color: Colors.grey)),
           const SizedBox(height:16),
           // 3 KOLOM STOCK - FONT 16px
           Row(children: [
@@ -124,10 +116,10 @@ class _MasterFinalState extends ConsumerState<MasterBarangPageFinal> {
         IconButton(icon: const Icon(Icons.history), onPressed: ()=> Navigator.push(context, MaterialPageRoute(builder: (_)=> const MutasiStockPage()))),
       ]),
       body: Column(children: [
-        Padding(padding: const EdgeInsets.all(12), child: TextField(decoration: InputDecoration(hintText: 'Cari SKU / Nama / Rak / Brand', prefixIcon: const Icon(Icons.search), filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))), onChanged: (v)=> setState(()=> q=v.toLowerCase()))),
+        Padding(padding: const EdgeInsets.all(12), child: TextField(decoration: InputDecoration(hintText: 'Cari Nama / Brand', prefixIcon: const Icon(Icons.search), filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))), onChanged: (v)=> setState(()=> q=v.toLowerCase()))),
         Expanded(child: products.when(
           data: (list){
-            var f = list.where((p)=> q.isEmpty || p.name.toLowerCase().contains(q) || (p.code??'').toLowerCase().contains(q) || (p.brand??'').toLowerCase().contains(q)).toList();
+            var f = list.where((p)=> q.isEmpty || p.name.toLowerCase().contains(q) || (p.brand??'').toLowerCase().contains(q)).toList();
             return GridView.builder(
               padding: const EdgeInsets.fromLTRB(10,0,10,90),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 0.60, crossAxisSpacing: 10, mainAxisSpacing: 10),
@@ -152,8 +144,6 @@ class _MasterFinalState extends ConsumerState<MasterBarangPageFinal> {
                           // KIRI: STOCK MUTASI - FONT 16px
                           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)), // 16px
-                            Text('SKU:${p.code??'-'}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                            Text('Rak:${p.rackLocation??'-'}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)), // 12px
                             const Divider(height: 8),
                             const Text('Mutasi:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blue)),
                             // STOCK MUTASI FONT 16px

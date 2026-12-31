@@ -33,7 +33,7 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
   Future<void> _coreMutation({
     required String productId, required String type, required double qty,
     required double hargaBeliMasuk, required String refNo, required String userId,
-    String? notes, DateTime? customDate, String? newRack, String? variantId,
+    String? notes, DateTime? customDate, String? variantId,
     String? customerName, String? paymentStatus, int? tierHarga, double? hargaJualDipakai, double? totalTransaksi,
   }) async {
     await db.pastikanTanggalTerbuka(customDate ?? DateTime.now(), aksi: 'Mutasi stok'); // [CERMIN-LABA]
@@ -50,7 +50,7 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
     if(qty>0 && hargaBeliMasuk>0){ hppBaru = sebelum <=0 ? hargaBeliMasuk : ((sebelum*hppLama)+(qty*hargaBeliMasuk))/sesudah; }
 
     await (update(products)..where((p)=> p.id.equals(productId))).write(
-      ProductsCompanion(stock: Value(sesudah), buyPrice: Value(hppBaru), lastBuyPrice: qty>0? Value(hargaBeliMasuk): const Value.absent(), rackLocation: newRack!=null? Value(newRack): const Value.absent(), updatedAt: Value(DateTime.now()), isSynced: Value(false))
+      ProductsCompanion(stock: Value(sesudah), buyPrice: Value(hppBaru), lastBuyPrice: qty>0? Value(hargaBeliMasuk): const Value.absent(), updatedAt: Value(DateTime.now()), isSynced: Value(false))
     );
 
     await into(stockMutations).insert(StockMutationsCompanion.insert(
@@ -78,14 +78,14 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
     if(type == StockMutationType.keluar) actionCCTV = 'KELUAR_${notes?.toUpperCase() ?? "LAIN"}';
     if(type == StockMutationType.opname) actionCCTV = qty > 0 ? AuditAction.opnamePlus : AuditAction.opnameMinus;
 
-    final oldVal = jsonEncode({'stock': sebelum, 'hpp_ma': hppLama, 'code': prod.code, 'name': prod.name});
+    final oldVal = jsonEncode({'stock': sebelum, 'hpp_ma': hppLama, 'name': prod.name});
     final newVal = jsonEncode({
       'stock': sesudah, 'hpp_ma': hppBaru, 'qty': qty, 'hpp_masuk': hargaBeliMasuk,
       'tier': tierHarga, 'harga_jual': hargaJualDipakai, 'customer': customerName,
-      'payment': paymentStatus, 'total': totalTransaksi, 'ref': refNo, 'code': prod.code
+      'payment': paymentStatus, 'total': totalTransaksi, 'ref': refNo, 'name': prod.name
     });
 
-    final desc = '$actionCCTV ${prod.code} ${prod.name} | Stok $sebelum -> $sesudah (qty $qty) | HPP $hppLama -> $hppBaru | $customerName ${paymentStatus ?? ""} Tier:${tierHarga ?? "-"} Jual:${hargaJualDipakai ?? "-"} | $notes';
+    final desc = '$actionCCTV ${prod.name} | Stok $sebelum -> $sesudah (qty $qty) | HPP $hppLama -> $hppBaru | $customerName ${paymentStatus ?? ""} Tier:${tierHarga ?? "-"} Jual:${hargaJualDipakai ?? "-"} | $notes';
     final logId = 'LOG-${DateTime.now().microsecondsSinceEpoch}';
 
     await into(auditLogs).insert(AuditLogsCompanion.insert(
@@ -106,7 +106,7 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
         id: 'ALT-${DateTime.now().microsecondsSinceEpoch}',
         userId: userId,
         alertType: 'jual_rugi',
-        title: Value('JUAL RUGI ${prod.code}'),
+        title: Value('JUAL RUGI ${prod.name}'),
         description: Value('HPP $hppLama dijual $hargaJualDipakai rugi ${hppLama - hargaJualDipakai} ke $customerName tier $tierHarga ref $refNo'),
         detailAnalysis: Value('HPP $hppLama dijual $hargaJualDipakai rugi ${hppLama - hargaJualDipakai} ke $customerName tier $tierHarga ref $refNo'),
         fraudCategory: Value(FraudCategory.jualRugi),
@@ -119,7 +119,7 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
         id: 'ALT-${DateTime.now().microsecondsSinceEpoch + 1}',
         userId: userId,
         alertType: 'tier_salah',
-        title: Value('TIER 3 ke UMUM ${prod.code}'),
+        title: Value('TIER 3 ke UMUM ${prod.name}'),
         description: Value('TB Top Level untuk langganan besar, dijual ke $customerName ref $refNo'),
         detailAnalysis: Value('TB Top Level untuk langganan besar, dijual ke $customerName ref $refNo'),
         fraudCategory: Value(FraudCategory.mainHarga),
@@ -132,7 +132,7 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
         id: 'ALT-${DateTime.now().microsecondsSinceEpoch + 2}',
         userId: userId,
         alertType: 'opname_janggal',
-        title: Value('OPNAME MINUS BESAR ${prod.code}'),
+        title: Value('OPNAME MINUS BESAR ${prod.name}'),
         description: Value('Selisih minus $qty pcs, stok $sebelum -> $sesudah ref $refNo'),
         detailAnalysis: Value('Selisih minus $qty pcs, stok $sebelum -> $sesudah ref $refNo'),
         fraudCategory: Value(FraudCategory.manipulasiTagihan),
@@ -146,22 +146,21 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
     transaction(()=> _coreMutation(productId: productId, type: StockMutationType.pembelian, qty: qtyMasuk.abs(), hargaBeliMasuk: hargaBeliPerPcs, refNo: refNo, userId: userId, notes: notes));
   Future<void> catatPenjualan({required String productId, required double qty, required String refNo, required String userId, String? customerName, String? paymentStatus, int? tier, double? hargaJual, double? total}) =>
     transaction(()=> _coreMutation(productId: productId, type: StockMutationType.penjualan, qty: -qty.abs(), hargaBeliMasuk: 0, refNo: refNo, userId: userId, customerName: customerName, paymentStatus: paymentStatus, tierHarga: tier, hargaJualDipakai: hargaJual, totalTransaksi: total));
-  Future<void> catatItemMasuk({required String productId, required double qty, double? hargaBeli, required String refNo, required String userId, String? notes, String? newRack}) {
-    return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.masuk, qty: qty.abs(), hargaBeliMasuk: hargaBeli??0, refNo: refNo, userId: userId, notes: notes, newRack: newRack));
+  Future<void> catatItemMasuk({required String productId, required double qty, double? hargaBeli, required String refNo, required String userId, String? notes}) {
+    return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.masuk, qty: qty.abs(), hargaBeliMasuk: hargaBeli??0, refNo: refNo, userId: userId, notes: notes));
   }
   Future<void> catatItemKeluar({required String productId, required double qty, required String refNo, required String userId, String? notes}) {
     return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.keluar, qty: -qty.abs(), hargaBeliMasuk: 0, refNo: refNo, userId: userId, notes: notes));
   }
-  Future<void> catatOpname({required String productId, required double stokFisik, required String refNo, required String userId, String? notes, String? newRack, DateTime? date}) async {
+  Future<void> catatOpname({required String productId, required double stokFisik, required String refNo, required String userId, String? notes, DateTime? date}) async {
     await db.pastikanTanggalTerbuka(date ?? DateTime.now(), aksi: 'Stok opname'); // [CERMIN-LABA]
     // [STOK-TIDAK-MINUS] Fisik negatif tidak pernah dicatat; fisik 0
     // untuk mengoreksi stok minus lama tetap boleh.
     if(stokFisik < 0) throw Exception('Stok fisik tidak boleh minus');
     final prod = await (select(products)..where((p)=> p.id.equals(productId))).getSingleOrNull(); if(prod==null) return;
     final selisih = stokFisik - prod.stock;
-    if(selisih==0 && newRack!=null){ await (update(products)..where((p)=> p.id.equals(productId))).write(ProductsCompanion(rackLocation: Value(newRack))); return; }
     if(selisih==0) return;
-    return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.opname, qty: selisih, hargaBeliMasuk: prod.buyPrice, refNo: refNo, userId: userId, notes: notes, newRack: newRack, customDate: date));
+    return transaction(()=> _coreMutation(productId: productId, type: StockMutationType.opname, qty: selisih, hargaBeliMasuk: prod.buyPrice, refNo: refNo, userId: userId, notes: notes, customDate: date));
   }
 
   Future<void> catatPenjualanDirect({required String productId, required double qty, required String refNo, required String userId, String? customerName, String? paymentStatus, int? tier, double? hargaJual, double? total, String? notes}) =>
@@ -192,7 +191,6 @@ class StockMutationDao extends DatabaseAccessor<LocalDatabase> with _$StockMutat
         final k = keyword.toLowerCase();
         list = list.where((e) {
           return e.product.name.toLowerCase().contains(k) ||
-              (e.product.code ?? '').toLowerCase().contains(k) ||
               (e.mutation.referenceId ?? '').toLowerCase().contains(k) ||
               (e.mutation.referenceNo ?? '').toLowerCase().contains(k);
         }).toList();

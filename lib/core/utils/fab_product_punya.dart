@@ -483,7 +483,7 @@ class _QuartFabProductState extends ConsumerState<QuartFabProduct>
   }
 
   void _showEmergencyStockDialog() {
-    final skuCtrl = TextEditingController();
+    final barcodeCtrl = TextEditingController();
     final qtyCtrl = TextEditingController();
 
     showDialog(
@@ -494,8 +494,8 @@ class _QuartFabProductState extends ConsumerState<QuartFabProduct>
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: skuCtrl,
-              decoration: const InputDecoration(labelText: 'Scan SKU / Barcode'),
+              controller: barcodeCtrl,
+              decoration: const InputDecoration(labelText: 'Scan Barcode'),
             ),
             TextField(
               controller: qtyCtrl,
@@ -511,11 +511,11 @@ class _QuartFabProductState extends ConsumerState<QuartFabProduct>
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade800),
             onPressed: () {
-              if (skuCtrl.text.isNotEmpty && qtyCtrl.text.isNotEmpty) {
+              if (barcodeCtrl.text.isNotEmpty && qtyCtrl.text.isNotEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                       content: Text(
-                          'Stok SKU ${skuCtrl.text} disesuaikan ${qtyCtrl.text}')),
+                          'Stok barcode ${barcodeCtrl.text} disesuaikan ${qtyCtrl.text}')),
                 );
                 Navigator.pop(ctx);
               }
@@ -528,7 +528,7 @@ class _QuartFabProductState extends ConsumerState<QuartFabProduct>
   }
 
   void _showQuickPriceDialog() {
-    final skuCtrl = TextEditingController();
+    final barcodeCtrl = TextEditingController();
     final priceCtrl = TextEditingController();
 
     showDialog(
@@ -539,8 +539,8 @@ class _QuartFabProductState extends ConsumerState<QuartFabProduct>
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: skuCtrl,
-              decoration: const InputDecoration(labelText: 'Kode SKU / Barcode'),
+              controller: barcodeCtrl,
+              decoration: const InputDecoration(labelText: 'Barcode'),
             ),
             TextField(
               controller: priceCtrl,
@@ -558,11 +558,11 @@ class _QuartFabProductState extends ConsumerState<QuartFabProduct>
             style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.amber.shade900),
             onPressed: () {
-              if (skuCtrl.text.isNotEmpty && priceCtrl.text.isNotEmpty) {
+              if (barcodeCtrl.text.isNotEmpty && priceCtrl.text.isNotEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                       content: Text(
-                          'Harga SKU ${skuCtrl.text} diperbarui ke ${formatRupiah(parseRupiah(priceCtrl.text))}')),
+                          'Harga barcode ${barcodeCtrl.text} diperbarui ke ${formatRupiah(parseRupiah(priceCtrl.text))}')),
                 );
                 Navigator.pop(ctx);
               }

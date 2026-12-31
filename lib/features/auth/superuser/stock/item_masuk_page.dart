@@ -13,11 +13,10 @@ class _MasukState extends ConsumerState<ItemMasukPage> {
   String? pid; String? pname;
   final qtyC=TextEditingController(text:'1');
   final hargaC=TextEditingController();
-  final rakC=TextEditingController();
   final notesC=TextEditingController(text:'Pembelian');
 
   @override void dispose(){
-    qtyC.dispose(); hargaC.dispose(); rakC.dispose(); notesC.dispose();
+    qtyC.dispose(); hargaC.dispose(); notesC.dispose();
     super.dispose();
   }
 
@@ -33,7 +32,6 @@ class _MasukState extends ConsumerState<ItemMasukPage> {
               setState((){
                 pid=id;
                 pname=prod?.name;
-                rakC.text=prod?.rackLocation??'';
                 hargaC.text = (prod?.buyPrice ?? 0) > 0 ? teksRupiahInput(prod!.buyPrice) : '0';
               });
             }
@@ -44,14 +42,12 @@ class _MasukState extends ConsumerState<ItemMasukPage> {
         const SizedBox(height:12),
         TextField(controller: hargaC, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [RupiahInputFormatter()], decoration: const InputDecoration(labelText:'Harga Beli / HPP Masuk (untuk MA)', prefixText: 'Rp ', border: OutlineInputBorder())),
         const SizedBox(height:12),
-        TextField(controller: rakC, decoration: const InputDecoration(labelText:'Rak Baru (opsional)', border: OutlineInputBorder())),
-        const SizedBox(height:12),
         TextField(controller: notesC, decoration: const InputDecoration(labelText:'Catatan: Pembelian/Hadiah/Retur', border: OutlineInputBorder())),
         const SizedBox(height:20),
         SizedBox(height:48, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00A65A)), onPressed: () async {
           if(pid==null) return;
           try{
-            await ref.read(localDatabaseProvider).stockMutationDao.catatItemMasuk(productId: pid!, qty: double.parse(qtyC.text), hargaBeli: hargaC.text.isEmpty ? null : parseRupiah(hargaC.text), refNo: 'IN-${DateTime.now().millisecondsSinceEpoch}', userId: 'owner-01', notes: notesC.text, newRack: rakC.text.isEmpty?null:rakC.text);
+            await ref.read(localDatabaseProvider).stockMutationDao.catatItemMasuk(productId: pid!, qty: double.parse(qtyC.text), hargaBeli: hargaC.text.isEmpty ? null : parseRupiah(hargaC.text), refNo: 'IN-${DateTime.now().millisecondsSinceEpoch}', userId: 'owner-01', notes: notesC.text);
             if(mounted){
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Masuk OK - HPP MA Jalan')));
               Navigator.pop(context);

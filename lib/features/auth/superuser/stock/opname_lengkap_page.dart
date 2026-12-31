@@ -23,7 +23,6 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
   final _cariC = TextEditingController();
   final _catatanC = TextEditingController();
   final Map<String, TextEditingController> _fisikC = {};
-  final Map<String, TextEditingController> _rakC = {};
 
   /// Stok program saat fisik baris itu pertama diketik; untuk penanda
   /// "stok program berubah" bila ada mutasi lain masuk di tengah sesi.
@@ -31,7 +30,6 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
 
   String _tab = 'sesi'; // sesi | riwayat | lama
   String _status = 'Semua'; // Semua | Belum dihitung | Cocok | Selisih
-  String? _rak;
   String? _kategori;
   DateTime _tgl = DateTime.now();
   bool _menyimpan = false;
@@ -43,17 +41,11 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
     for (final c in _fisikC.values) {
       c.dispose();
     }
-    for (final c in _rakC.values) {
-      c.dispose();
-    }
     super.dispose();
   }
 
   TextEditingController _fisik(String id) =>
       _fisikC.putIfAbsent(id, () => TextEditingController());
-  TextEditingController _rakBaru(String id) =>
-      _rakC.putIfAbsent(id, () => TextEditingController());
-
   double? _fisikNilai(String id) {
     final teks = _fisikC[id]?.text.trim() ?? '';
     if (teks.isEmpty) return null;
@@ -88,10 +80,8 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
     for (final p in produk) {
       final fisik = _fisikNilai(p.id);
       if (fisik == null) continue;
-      final rak = _rakC[p.id]?.text.trim() ?? '';
-      // Selisih 0 tanpa rak baru tidak membuat mutasi (perilaku lama);
-      // selisih 0 + rak baru tetap diteruskan supaya rak diperbarui.
-      if (fisik - p.stock == 0 && rak.isEmpty) continue;
+      // Selisih 0 tidak membuat mutasi (perilaku lama).
+      if (fisik - p.stock == 0) continue;
       baris.add(p);
     }
     // [STOK-TIDAK-MINUS] Fisik negatif ditolak sebelum simpan;
@@ -140,7 +130,6 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
     try {
       for (var i = 0; i < baris.length; i++) {
         final p = baris[i];
-        final rak = _rakC[p.id]?.text.trim() ?? '';
         await db.stockMutationDao.catatOpname(
           productId: p.id,
           stokFisik: _fisikNilai(p.id)!,
@@ -150,15 +139,11 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
               ? 'Opname lengkap'
               : _catatanC.text.trim(),
           date: _tgl,
-          newRack: rak.isEmpty ? null : rak,
         );
       }
       if (!mounted) return;
       setState(() {
         for (final c in _fisikC.values) {
-          c.clear();
-        }
-        for (final c in _rakC.values) {
           c.clear();
         }
         _stokSaatKetik.clear();
@@ -295,11 +280,6 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
   Widget _sesi(List<ProductData> produk) {
     final ringkas =
         ringkasanSesiOpname([for (final p in produk) _hitung(p)]);
-    final raks = <String>{
-      for (final p in produk)
-        if ((p.rackLocation ?? '').trim().isNotEmpty) p.rackLocation!.trim(),
-    }.toList()
-      ..sort();
     final kategoris = <String>{
       for (final p in produk)
         if (p.categoryId.trim().isNotEmpty) p.categoryId.trim(),
@@ -307,13 +287,9 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
       ..sort();
     final q = _cariC.text.trim().toLowerCase();
     final tampil = produk.where((p) {
-      if (q.isNotEmpty &&
-          !p.name.toLowerCase().contains(q) &&
-          !(p.code ?? '').toLowerCase().contains(q) &&
-          !(p.rackLocation ?? '').toLowerCase().contains(q)) {
+      if (q.isNotEmpty && !p.name.toLowerCase().contains(q)) {
         return false;
       }
-      if (_rak != null && (p.rackLocation ?? '').trim() != _rak) return false;
       if (_kategori != null && p.categoryId.trim() != _kategori) {
         return false;
       }
@@ -362,7 +338,7 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
           controller: _cariC,
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
-            hintText: 'Cari nama / kode / rak',
+            hintText: 'Cari nama barang',
             prefixIcon: Icon(Icons.search),
             border: OutlineInputBorder(),
             isDense: true,
@@ -380,20 +356,6 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
                 label: Text(s),
                 selected: _status == s,
                 onSelected: (_) => setState(() => _status = s),
-              ),
-            ),
-          if (raks.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: DropdownButton<String?>(
-                value: _rak,
-                hint: const Text('Rak'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('Semua rak')),
-                  for (final r in raks)
-                    DropdownMenuItem(value: r, child: Text(r)),
-                ],
-                onChanged: (v) => setState(() => _rak = v),
               ),
             ),
           if (kategoris.isNotEmpty)
@@ -499,8 +461,7 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
               ),
           ]),
           Text(
-            '${p.code ?? '-'} • Rak ${p.rackLocation ?? '-'} • '
-            '${p.categoryId}',
+            p.categoryId,
             style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
           Text(
@@ -551,18 +512,6 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
                     }
                   });
                 },
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 110,
-              child: TextField(
-                controller: _rakBaru(p.id),
-                decoration: const InputDecoration(
-                  labelText: 'Rak baru',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
               ),
             ),
           ]),
@@ -662,14 +611,13 @@ class _OpnameLengkapState extends ConsumerState<OpnameLengkapPage> {
             title: Text(p.name,
                 style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text(
-              '${p.code ?? '-'} • Rak ${p.rackLocation ?? '-'} • '
               'Stok ${teksAngkaOpname(p.stock)} ${p.unit}\n'
               '${tgl == null ? 'Belum pernah diopname' : 'Terakhir ${tgl.toString().substring(0, 16)} • $hari hari lalu'}',
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => setState(() {
               _tab = 'sesi';
-              _cariC.text = p.code ?? p.name;
+              _cariC.text = p.name;
             }),
           ),
         );

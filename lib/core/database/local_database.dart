@@ -57,7 +57,7 @@ class LocalDatabase extends _$LocalDatabase {
   late final ReturDao returDao = ReturDao(this); // [RETUR]
   AuditLogDao get fraudAlertDao => auditLogDao;
   
-  @override int get schemaVersion => 34; // [RETUR+BEP-PAKET] 34: tabel returs + kolom bep paket; 33: termin + buku kas manual
+  @override int get schemaVersion => 35; // 35: hapus rak + SKU barang; 34: tabel returs + kolom bep paket; 33: termin + buku kas manual
   
   @override MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
@@ -107,6 +107,13 @@ class LocalDatabase extends _$LocalDatabase {
       if(from < 34){
         await m.createTable(returs);
         await m.addColumn(products, products.bepPaketMinusPersen);
+      }
+      // Rak + SKU barang dihapus sungguhan. addColumn BEP di atas
+      // jalan dulu untuk DB <34, baru tabel dibuat ulang tanpa
+      // kolom lama; data barang lain tetap utuh.
+      if(from < 35){
+        await m.alterTable(TableMigration(products));
+        await m.alterTable(TableMigration(productVariants));
       }
       if(from >= 27 && from < 29){
         await m.addColumn(closingBooks, closingBooks.kasMasuk);

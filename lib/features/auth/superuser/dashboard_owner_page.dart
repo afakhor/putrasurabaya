@@ -169,7 +169,7 @@ class DashboardOwnerPage extends ConsumerWidget {
             for (final e in nipis.take(5))
               _barisInfo(e.stock <= 0 ? Icons.remove_shopping_cart_rounded : Icons.inventory_2_rounded,
                   e.stock <= 0 ? Colors.red : Colors.orange, e.name,
-                  '${e.code ?? '-'} • Rak ${e.rackLocation ?? '-'} • Min ${e.minStock} ${e.unit}',
+                  'Min ${e.minStock} ${e.unit}',
                   '${e.stock} ${e.unit}'),
             if (nipis.length > 5)
               Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('+ ${nipis.length - 5} barang nipis lainnya', style: const TextStyle(fontSize: 9, color: Colors.grey))),

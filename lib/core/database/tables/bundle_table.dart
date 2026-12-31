@@ -2,7 +2,7 @@ import 'package:drift/drift.dart';
 import 'product_table.dart';
 
 /// [PAKET-RAKIT] Resep paket: satu baris = satu item isi paket.
-/// Paketnya sendiri adalah baris Products biasa (kode sendiri, harga
+/// Paketnya sendiri adalah baris Products biasa (harga
 /// jual + tier seperti barang); stok paket TIDAK dicatat di barisnya,
 /// stok hidup hanya di item isi. Jual/kulak paket menggerakkan stok
 /// item isi sesuai resep ini.

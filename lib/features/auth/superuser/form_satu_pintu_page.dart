@@ -74,9 +74,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
 
   // --- Mode Barang ---
   final _namaBarangC = TextEditingController();
-  final _kodeBarangC = TextEditingController();
   final _satuanC = TextEditingController(text: 'Pcs');
-  final _rakC = TextEditingController();
   final _hppC = TextEditingController();
   final _jualUmumC = TextEditingController();
   final _jualT1C = TextEditingController();
@@ -115,7 +113,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   String _jenisMutasi = 'masuk'; // masuk | keluar | opname
   final _qtyMutasiC = TextEditingController();
   final _hargaMutasiC = TextEditingController();
-  final _rakMutasiC = TextEditingController();
   final _catatanMutasiC = TextEditingController();
 
   @override
@@ -146,9 +143,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
   void dispose() {
     for (final c in [
       _namaBarangC,
-      _kodeBarangC,
       _satuanC,
-      _rakC,
       _hppC,
       _jualUmumC,
       _jualT1C,
@@ -167,7 +162,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       _alamatSupplierC,
       _qtyMutasiC,
       _hargaMutasiC,
-      _rakMutasiC,
       _catatanMutasiC,
     ]) {
       c.dispose();
@@ -375,7 +369,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
               TextField(
                 autofocus: true,
                 decoration: const InputDecoration(
-                    hintText: 'Ketik nama / kode / rak',
+                    hintText: 'Ketik nama barang',
                     prefixIcon: Icon(Icons.search)),
                 onChanged: (v) => setD(() => q = v.toLowerCase()),
               ),
@@ -386,10 +380,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                     final semua = snap.data ?? [];
                     final list = semua
                         .where((p) =>
-                            q.isEmpty ||
-                            p.name.toLowerCase().contains(q) ||
-                            (p.code ?? '').toLowerCase().contains(q) ||
-                            (p.rackLocation ?? '').toLowerCase().contains(q))
+                            q.isEmpty || p.name.toLowerCase().contains(q))
                         .take(50)
                         .toList();
                     if (list.isEmpty) {
@@ -417,7 +408,7 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
                               style: const TextStyle(fontSize: 13),
                               overflow: TextOverflow.ellipsis),
                           subtitle: Text(
-                              '${p.code ?? '-'} • Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
+                              'Stok ${p.stock} ${p.unit} • HPP ${_rp(p.buyPrice)}',
                               style: const TextStyle(fontSize: 11)),
                           onTap: () => Navigator.pop(ctx, p),
                         );
@@ -950,38 +941,26 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       ),
       const SizedBox(height: 12),
       _input(_namaBarangC, 'Nama Barang *'),
-      Row(children: [
-        Expanded(
-            child:
-                _input(_kodeBarangC, 'Kode / SKU', hint: 'Kosong = otomatis')),
-        const SizedBox(width: 8),
-        Expanded(child: _input(_satuanC, 'Satuan')),
-      ]),
-      Row(children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: DropdownButtonFormField<String>(
-              value: _kategori,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                  labelText: 'Kategori',
-                  border: OutlineInputBorder(),
-                  isDense: true),
-              items: kategoriBarang
-                  .map((e) => DropdownMenuItem(
-                      value: e,
-                      child: Text(e,
-                          style: const TextStyle(fontSize: 12),
-                          overflow: TextOverflow.ellipsis)))
-                  .toList(),
-              onChanged: (v) => setState(() => _kategori = v ?? _kategori),
-            ),
-          ),
+      _input(_satuanC, 'Satuan'),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: DropdownButtonFormField<String>(
+          value: _kategori,
+          isExpanded: true,
+          decoration: const InputDecoration(
+              labelText: 'Kategori',
+              border: OutlineInputBorder(),
+              isDense: true),
+          items: kategoriBarang
+              .map((e) => DropdownMenuItem(
+                  value: e,
+                  child: Text(e,
+                      style: const TextStyle(fontSize: 12),
+                      overflow: TextOverflow.ellipsis)))
+              .toList(),
+          onChanged: (v) => setState(() => _kategori = v ?? _kategori),
         ),
-        const SizedBox(width: 8),
-        Expanded(child: _input(_rakC, 'Rak')),
-      ]),
+      ),
       Row(children: [
         Expanded(child: _input(_hppC, 'Harga Beli / HPP',
             uang: true, onChanged: (_) => setState(() {}))),
@@ -1060,11 +1039,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
       _pesan('Nama barang wajib diisi', error: true);
       return;
     }
-    final kode = _kodeBarangC.text.trim();
-    if (kode.isNotEmpty && await _db.productDao.getByCode(kode) != null) {
-      _pesan('Kode $kode sudah dipakai barang lain', error: true);
-      return;
-    }
     final hpp = _uang(_hppC);
     final umum = _uang(_jualUmumC);
     double tier(TextEditingController c) {
@@ -1075,10 +1049,8 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     // Jalur lama: buat master dengan stok 0 dulu...
     final id = await _db.productDao.createProductQuick(
       name: nama,
-      code: kode.isEmpty ? null : kode,
       stock: 0,
       buyPrice: hpp,
-      rackLocation: _rakC.text.trim().isEmpty ? null : _rakC.text.trim(),
       categoryId: _kategori,
     );
     // ...harga jual + satuan + min stok dilengkapi di baris yang sama.
@@ -1106,14 +1078,12 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         refNo: 'AWAL-${_cap()}',
         userId: 'owner-01',
         notes: 'Stok awal master barang',
-        newRack: _rakC.text.trim().isEmpty ? null : _rakC.text.trim(),
       );
     }
     _pesan(
         'Barang $nama tersimpan${stokAwal > 0 ? ', stok awal $stokAwal masuk mutasi' : ''}');
     setState(() {
       _namaBarangC.clear();
-      _kodeBarangC.clear();
       _hppC.clear();
       _jualUmumC.clear();
       _jualT1C.clear();
@@ -1574,7 +1544,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
               _barangMutasi = b;
               _hargaMutasiC.text =
                   _teksRupiah(b.buyPrice);
-              _rakMutasiC.text = b.rackLocation ?? '';
             });
           }
         },
@@ -1622,7 +1591,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         ),
       if (_jenisMutasi == 'masuk')
         _input(_hargaMutasiC, 'Harga Beli / HPP Masuk', uang: true),
-      if (_jenisMutasi != 'keluar') _input(_rakMutasiC, 'Rak (opsional)'),
       _input(_catatanMutasiC, 'Catatan / Alasan',
           hint: _jenisMutasi == 'keluar' ? 'Rusak / Hilang / Sample' : null),
       _tombolSimpan('SIMPAN MUTASI', _simpanMutasi),
@@ -1639,8 +1607,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
     final catatan = _catatanMutasiC.text.trim().isEmpty
         ? null
         : _catatanMutasiC.text.trim();
-    final rak =
-        _rakMutasiC.text.trim().isEmpty ? null : _rakMutasiC.text.trim();
     if (_jenisMutasi == 'opname') {
       if (_qtyMutasiC.text.trim().isEmpty) {
         _pesan('Isi stok fisik dulu', error: true);
@@ -1656,7 +1622,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
         refNo: 'OPN-${_cap()}',
         userId: 'owner-01',
         notes: catatan,
-        newRack: rak,
       );
     } else {
       if (qty <= 0) {
@@ -1671,7 +1636,6 @@ class _FormSatuPintuState extends ConsumerState<FormSatuPintuPage> {
           refNo: 'IN-${_cap()}',
           userId: 'owner-01',
           notes: catatan,
-          newRack: rak,
         );
       } else {
         await _db.stockMutationDao.catatItemKeluar(

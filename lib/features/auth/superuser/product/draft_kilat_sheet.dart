@@ -2,8 +2,8 @@
 // Mutasi Stok. Faktur Customer dan Supplier tidak masuk Draft Kilat,
 // tetap di Kasir Terpadu.
 // Mode Barang bentuknya sama persis form Kasir Terpadu, bedanya
-// auto-suggestion: nama dari katalog, kode dobel diperingatkan saat
-// mengetik, satuan dan rak dari data yang sudah ada, ejaan disamakan,
+// auto-suggestion: nama dari katalog, satuan dari data yang sudah
+// ada, ejaan disamakan,
 // kategori satu daftar bersama. Simpan jalur lama persis form manual
 // (createProductQuick stok 0 + harga/satuan/minStok di baris sama +
 // stok awal lewat mutasi masuk). Edit memperbarui baris yang sama,
@@ -49,13 +49,10 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
   // Katalog untuk auto-suggestion, dimuat sekali saat sheet dibuka.
   List<ProductData> _katalog = const [];
   List<String> _satuanAda = const [];
-  List<String> _rakAda = const [];
 
   // --- Mode Barang (sama persis form Kasir Terpadu) ---
   final _namaC = TextEditingController();
-  final _kodeC = TextEditingController();
   final _satuanC = TextEditingController(text: 'Pcs');
-  final _rakC = TextEditingController();
   final _hppC = TextEditingController();
   final _jualUmumC = TextEditingController();
   final _jualT1C = TextEditingController();
@@ -85,9 +82,7 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
     final e = widget.edit;
     if (e != null) {
       _namaC.text = e.name;
-      _kodeC.text = e.code ?? '';
       _satuanC.text = e.unit;
-      _rakC.text = e.rackLocation ?? '';
       _kategori = e.categoryId;
       _hppC.text = teksRupiahInput(e.buyPrice);
       final umum = e.sellPriceGeneral > 0 ? e.sellPriceGeneral : e.sellPrice;
@@ -115,22 +110,16 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
     for (final u in units) {
       if (u.unitName.trim().isNotEmpty) satuan.add(u.unitName.trim());
     }
-    final rak = <String>{};
-    for (final p in semua) {
-      final r = (p.rackLocation ?? '').trim();
-      if (r.isNotEmpty) rak.add(r);
-    }
     setState(() {
       _katalog = semua;
       _satuanAda = satuan.toList()..sort();
-      _rakAda = rak.toList()..sort();
     });
   }
 
   @override
   void dispose() {
     for (final c in [
-      _namaC, _kodeC, _satuanC, _rakC, _hppC, _jualUmumC, _jualT1C,
+      _namaC, _satuanC, _hppC, _jualUmumC, _jualT1C,
       _jualT2C, _jualT3C, _stokAwalC, _minStokC, _cariMutasiC,
       _qtyMutasiC, _alasanC,
     ]) {
@@ -155,7 +144,7 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
   }
 
   /// Ejaan disamakan dengan data yang sudah ada (huruf besar/kecil
-  /// mengikuti yang lama), supaya tidak lahir satuan/rak dobel ejaan.
+  /// mengikuti yang lama), supaya tidak lahir satuan dobel ejaan.
   String _samakanEjaan(String teks, List<String> ada) {
     final t = teks.trim();
     for (final a in ada) {
@@ -173,18 +162,6 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
             p.id != widget.edit?.id && p.name.toLowerCase().contains(k))
         .take(8)
         .toList();
-  }
-
-  ProductData? get _kodeDobelan {
-    final kode = _kodeC.text.trim().toLowerCase();
-    if (kode.isEmpty) return null;
-    for (final p in _katalog) {
-      if (p.id != widget.edit?.id &&
-          (p.code ?? '').trim().toLowerCase() == kode) {
-        return p;
-      }
-    }
-    return null;
   }
 
   bool get _namaPersisAda {
@@ -319,7 +296,6 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
       ...kategoriBarang,
       if (!kategoriBarang.contains(_kategori)) _kategori,
     ];
-    final dobel = _kodeDobelan;
     return [
       _input(_namaC, 'Nama Barang *'),
       _stripSaran([
@@ -330,47 +306,30 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
             () => setState(() => _namaC.text = p.name),
           ),
       ]),
-      Row(children: [
-        Expanded(
-            child: _input(_kodeC, 'Kode / SKU', hint: 'Kosong = otomatis')),
-        const SizedBox(width: 8),
-        Expanded(child: _input(_satuanC, 'Satuan')),
-      ]),
+      _input(_satuanC, 'Satuan'),
       _stripSaran([
-        if (dobel != null)
-          _chipPeringatan('${_kodeC.text.trim()} sudah ada: ${dobel.name}'),
         for (final s in _saranTeks(_satuanC.text, _satuanAda))
           _chipSaran(s, () => setState(() => _satuanC.text = s)),
       ]),
-      Row(children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: DropdownButtonFormField<String>(
-              value: _kategori,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                  labelText: 'Kategori',
-                  border: OutlineInputBorder(),
-                  isDense: true),
-              items: kategoriItems
-                  .map((e) => DropdownMenuItem(
-                      value: e,
-                      child: Text(e,
-                          style: const TextStyle(fontSize: 12),
-                          overflow: TextOverflow.ellipsis)))
-                  .toList(),
-              onChanged: (v) => setState(() => _kategori = v ?? _kategori),
-            ),
-          ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: DropdownButtonFormField<String>(
+          value: _kategori,
+          isExpanded: true,
+          decoration: const InputDecoration(
+              labelText: 'Kategori',
+              border: OutlineInputBorder(),
+              isDense: true),
+          items: kategoriItems
+              .map((e) => DropdownMenuItem(
+                  value: e,
+                  child: Text(e,
+                      style: const TextStyle(fontSize: 12),
+                      overflow: TextOverflow.ellipsis)))
+              .toList(),
+          onChanged: (v) => setState(() => _kategori = v ?? _kategori),
         ),
-        const SizedBox(width: 8),
-        Expanded(child: _input(_rakC, 'Rak')),
-      ]),
-      _stripSaran([
-        for (final r in _saranTeks(_rakC.text, _rakAda))
-          _chipSaran(r, () => setState(() => _rakC.text = r)),
-      ]),
+      ),
       Row(children: [
         Expanded(child: _input(_hppC, 'Harga Beli / HPP', uang: true)),
         const SizedBox(width: 8),
@@ -402,16 +361,8 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
       _pesan('Nama barang wajib diisi', error: true);
       return;
     }
-    final kode = _kodeC.text.trim();
     final db = widget.db;
     final edit = widget.edit;
-    if (kode.isNotEmpty) {
-      final sama = await db.productDao.getByCode(kode);
-      if (sama != null && sama.id != edit?.id) {
-        _pesan('Kode $kode sudah dipakai barang lain', error: true);
-        return;
-      }
-    }
     final hpp = parseRupiah(_hppC.text);
     final umum = parseRupiah(_jualUmumC.text);
     double tier(TextEditingController c) {
@@ -422,19 +373,14 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
     final satuan = _satuanC.text.trim().isEmpty
         ? 'Pcs'
         : _samakanEjaan(_satuanC.text, _satuanAda);
-    final rak = _rakC.text.trim().isEmpty
-        ? null
-        : _samakanEjaan(_rakC.text, _rakAda);
     setState(() => _sibuk = true);
     try {
       if (edit == null) {
         // Jalur lama persis form manual Kasir Terpadu.
         final id = await db.productDao.createProductQuick(
           name: nama,
-          code: kode.isEmpty ? null : kode,
           stock: 0,
           buyPrice: hpp,
-          rackLocation: rak,
           categoryId: _kategori,
         );
         await (db.update(db.products)..where((t) => t.id.equals(id))).write(
@@ -459,7 +405,6 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
             refNo: 'AWAL-${DateTime.now().millisecondsSinceEpoch}',
             userId: 'owner-01',
             notes: 'Stok awal master barang',
-            newRack: rak,
           );
         }
       } else {
@@ -470,10 +415,8 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
           ProductsCompanion(
             name: Value(nama),
             shortName: Value(nama),
-            code: Value(kode.isEmpty ? edit.code : kode),
             categoryId: Value(_kategori),
             unit: Value(satuan),
-            rackLocation: Value(rak),
             buyPrice: Value(hpp),
             sellPriceGeneral: Value(umum),
             sellPrice: Value(umum),
@@ -514,13 +457,11 @@ class _DraftKilatSheetState extends State<_DraftKilatSheet> {
     final saran = cari.isEmpty
         ? const <ProductData>[]
         : _katalog
-            .where((e) =>
-                e.name.toLowerCase().contains(cari) ||
-                (e.code ?? '').toLowerCase().contains(cari))
+            .where((e) => e.name.toLowerCase().contains(cari))
             .take(8)
             .toList();
     return [
-      _input(_cariMutasiC, 'Barang', hint: 'Ketik nama / kode'),
+      _input(_cariMutasiC, 'Barang', hint: 'Ketik nama barang'),
       _stripSaran([
         for (final e in saran)
           _chipSaran('${e.name} • Stok ${_teksQty(e.stock)} ${e.unit}', () {

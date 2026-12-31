@@ -26,7 +26,6 @@ void main() {
     await db.into(db.products).insert(ProductsCompanion.insert(
           id: 'p1',
           name: 'Kanal',
-          code: const Value('KNL'),
           stock: const Value(10),
           minStock: const Value(5),
           buyPrice: const Value(10000),
@@ -197,13 +196,57 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('migrasi 34 ke 35 menghapus rak + SKU, data lama utuh', () async {
+    final dir = await Directory.systemTemp.createTemp('migrasi35');
+    final file = File('${dir.path}/db.sqlite');
+    var lama = LocalDatabase(NativeDatabase(file));
+    await lama.into(lama.products).insert(ProductsCompanion.insert(
+          id: 'lama',
+          name: 'Barang Lama',
+          stock: const Value(7),
+        ));
+    await lama.into(lama.productVariants).insert(
+        ProductVariantsCompanion.insert(
+            id: 'v1', productId: 'lama', variantName: 'Besar'));
+    // Mundurkan ke bentuk schema 34 (kolom rak/SKU masih ada).
+    await lama.customStatement(
+        'ALTER TABLE products ADD COLUMN code TEXT');
+    await lama.customStatement(
+        'ALTER TABLE products ADD COLUMN rack_location TEXT');
+    await lama.customStatement(
+        'ALTER TABLE products ADD COLUMN warehouse_location TEXT');
+    await lama.customStatement(
+        "UPDATE products SET code = 'KNL', rack_location = 'A1'");
+    await lama.customStatement(
+        "ALTER TABLE product_variants ADD COLUMN sku_variant TEXT NOT NULL DEFAULT ''");
+    await lama.customStatement('PRAGMA user_version = 34');
+    await lama.close();
+
+    final baru = LocalDatabase(NativeDatabase(file));
+    final prod = await baru.productDao.getProductById('lama');
+    expect(prod, isNotNull);
+    expect(prod!.stock, 7);
+    final varian = await baru.select(baru.productVariants).get();
+    expect(varian.single.variantName, 'Besar');
+    for (final tabel in ['products', 'product_variants']) {
+      final info =
+          await baru.customSelect('PRAGMA table_info("$tabel")').get();
+      final kolom = info.map((r) => r.read<String>('name')).toSet();
+      expect(
+          kolom.intersection(
+              {'code', 'rack_location', 'warehouse_location', 'sku_variant'}),
+          isEmpty);
+    }
+    await baru.close();
+    await dir.delete(recursive: true);
+  });
+
   test('jual paket bahan nipis ditolak, jual biasa melebihi stok ditolak',
       () async {
     // Paket berisi Kanal x1; stok Kanal 10, minimum 5 -> belum nipis.
     await db.into(db.products).insert(ProductsCompanion.insert(
           id: 'pkt',
           name: 'Paket Kanal',
-          code: const Value('PKT-1'),
           stock: const Value(0),
           sellPriceGeneral: const Value(20000),
         ));

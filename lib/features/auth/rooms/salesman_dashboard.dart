@@ -1506,9 +1506,7 @@ class _BuatPesananSheetState extends ConsumerState<_BuatPesananSheet> {
     final saran = _cari.isEmpty
         ? widget.data.produk.take(10).toList()
         : widget.data.produk
-            .where((p) =>
-                p.name.toLowerCase().contains(_cari.toLowerCase()) ||
-                (p.code ?? '').toLowerCase().contains(_cari.toLowerCase()))
+            .where((p) => p.name.toLowerCase().contains(_cari.toLowerCase()))
             .take(10)
             .toList();
     final total = _qty.entries.fold(0.0, (s, e) {

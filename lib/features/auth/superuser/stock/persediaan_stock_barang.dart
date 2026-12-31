@@ -27,7 +27,7 @@ class _MasterState extends ConsumerState<PersediaanStockBarangPage> {
             Expanded(
               child: TextField(
                 decoration: InputDecoration(
-                  hintText:'Smart Search: SKU/Nama/Rak/Brand/Barcode',
+                  hintText:'Smart Search: Nama/Brand/Barcode',
                   prefixIcon: const Icon(Icons.search),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   isDense: true
@@ -68,9 +68,7 @@ class _MasterState extends ConsumerState<PersediaanStockBarangPage> {
     final qq = q.toLowerCase();
     filtered = filtered.where((ProductData p){
       return p.name.toLowerCase().contains(qq) ||
-             (p.code??'').toLowerCase().contains(qq) ||
              (p.barcode??'').toLowerCase().contains(qq) ||
-             (p.rackLocation??'').toLowerCase().contains(qq) ||
              (p.brand??'').toLowerCase().contains(qq) ||
              (p.tags??'').toLowerCase().contains(qq) ||
              (p.description??'').toLowerCase().contains(qq);
@@ -89,7 +87,7 @@ class _MasterState extends ConsumerState<PersediaanStockBarangPage> {
                   child: ListTile(
                     leading: CircleAvatar(backgroundColor: sc.withOpacity(0.15), child: Icon(Icons.handyman, color: sc)),
                     title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize:13)),
-                    subtitle: Text('SKU:${p.code} • ${p.stock} ${p.unit} • Rak:${p.rackLocation??'-'} • HPP:${formatRupiah(p.buyPrice)} • Kat:${p.categoryId??'-'}'),
+                    subtitle: Text('${p.stock} ${p.unit} • HPP:${formatRupiah(p.buyPrice)} • Kat:${p.categoryId}'),
                     trailing: widget.isPickMode? const Icon(Icons.chevron_right) : PopupMenuButton(
                       onSelected: (v) async {
                         if(v=='kartu') Navigator.push(context, MaterialPageRoute(builder: (_)=> KartuStockPage(productId: p.id)));

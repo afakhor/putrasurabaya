@@ -23,17 +23,16 @@ class ProductDao extends DatabaseAccessor<LocalDatabase> with _$ProductDaoMixin 
   }
 
   Future<ProductData?> getProductById(String id) => (select(products)..where((t)=> t.id.equals(id))).getSingleOrNull();
-  Future<ProductData?> getByCode(String code) => (select(products)..where((t)=> t.code.equals(code))).getSingleOrNull();
   Stream<ProductData?> watchProductById(String id) => (select(products)..where((t)=> t.id.equals(id))).watchSingleOrNull();
   Future<List<ProductData>> getLowStockProducts() => (select(products)..where((t)=> t.stock.isSmallerThan(t.minStock) & (t.statusActive.equals('aktif') | t.statusActive.isNull()))).get();
   Future<void> saveProduct(ProductsCompanion p) => into(products).insertOnConflictUpdate(p.copyWith(isSynced: const Value(false), updatedAt: Value(DateTime.now())));
 
-  Future<String> createProductQuick({required String name, String? code, double stock = 0, double buyPrice = 0, String? rackLocation, String? categoryId, String? brand}) async {
+  Future<String> createProductQuick({required String name, double stock = 0, double buyPrice = 0, String? categoryId, String? brand}) async {
     final id = 'PRD-${DateTime.now().millisecondsSinceEpoch}';
     await into(products).insert(ProductsCompanion.insert(
-      id: id, name: name, code: Value(code?? 'SKU-${id.substring(4,9)}'), shortName: Value(name), brand: Value(brand),
+      id: id, name: name, shortName: Value(name), brand: Value(brand),
       stock: Value(stock), buyPrice: Value(buyPrice), sellPriceGeneral: const Value(0), sellPriceTier1: const Value(0), sellPriceTier2: const Value(0), sellPriceTier3: const Value(0),
-      minStock: const Value(5), maxStock: const Value(100), rackLocation: Value(rackLocation), categoryId: Value(categoryId?? 'Perkakas Tangan'),
+      minStock: const Value(5), maxStock: const Value(100), categoryId: Value(categoryId?? 'Perkakas Tangan'),
       unit: const Value('pcs'), statusActive: const Value('aktif'), allowMinusStock: const Value(false),
       createdAt: Value(DateTime.now()), updatedAt: Value(DateTime.now()), isSynced: const Value(false),
     ));

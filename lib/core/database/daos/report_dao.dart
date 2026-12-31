@@ -135,7 +135,7 @@ class ReportDao extends DatabaseAccessor<LocalDatabase> with _$ReportDaoMixin {
       final catOmset=catItems.fold<double>(0,(p,e)=> p+e.subtotal);
       final catHpp=catItems.fold<double>(0,(p,e)=> p+(e.buyPriceAtTransaction*e.quantity*e.conversionFactor));
       final catStockVal=catProducts.fold<double>(0,(p,e)=> p+(e.stock*e.buyPrice));
-      categoryMap[cat.id]={'name':cat.name,'color':cat.colorHex,'omset':catOmset,'hpp':catHpp,'laba':catOmset-catHpp,'qty':catItems.fold<double>(0,(p,e)=> p+e.quantity),'stockVal':catStockVal,'skuCount':catProducts.length};
+      categoryMap[cat.id]={'name':cat.name,'color':cat.colorHex,'omset':catOmset,'hpp':catHpp,'laba':catOmset-catHpp,'qty':catItems.fold<double>(0,(p,e)=> p+e.quantity),'stockVal':catStockVal,'barangCount':catProducts.length};
     }
     return {'omset':omset,'hpp':hpp,'totalBeli':totalBeli,'biaya':biaya,'labaKotor':labaKotor,'labaBersih':labaBersih,'stockAkhir':allProducts.fold<double>(0,(p,e)=> p+(e.stock*e.buyPrice)),'piutang':allReceivables.fold<double>(0,(p,e)=> p+e.remainingAmount),'hutang':allPayables.fold<double>(0,(p,e)=> p+e.remainingAmount),'transCount':trans.length,'categoryMap':categoryMap,'topCategory':categoryMap.entries.isEmpty?null:categoryMap.entries.reduce((a,b)=> (a.value['laba'] as double)>(b.value['laba'] as double)?a:b),'worstCategory':categoryMap.entries.isEmpty?null:categoryMap.entries.reduce((a,b)=> (a.value['laba'] as double)<(b.value['laba'] as double)?a:b)};
   }

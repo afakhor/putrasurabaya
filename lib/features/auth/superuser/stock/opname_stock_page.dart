@@ -9,11 +9,10 @@ class _OpnameState extends ConsumerState<OpnameStockPage> {
   String? pid; String? pname; double stokProgram=0;
   final fisikC=TextEditingController();
   DateTime tgl=DateTime.now();
-  final rakC=TextEditingController();
   final notesC=TextEditingController();
 
   @override void dispose(){
-    fisikC.dispose(); rakC.dispose(); notesC.dispose();
+    fisikC.dispose(); notesC.dispose();
     super.dispose();
   }
 
@@ -26,7 +25,7 @@ class _OpnameState extends ConsumerState<OpnameStockPage> {
           final id = await Navigator.push(context, MaterialPageRoute(builder: (_)=> const PersediaanStockBarangPage(isPickMode:true)));
           if(id!=null){
             final prod = await ref.read(localDatabaseProvider).productDao.getProductById(id);
-            if(mounted) setState((){ pid=id; pname=prod?.name; stokProgram=(prod?.stock??0).toDouble(); rakC.text=prod?.rackLocation??''; });
+            if(mounted) setState((){ pid=id; pname=prod?.name; stokProgram=(prod?.stock??0).toDouble(); });
           }
         }, child: Text(pname??'Pilih Barang')),
         if(pid!=null) Card(child: ListTile(title: Text('Stok Program: $stokProgram'), subtitle: Text('Selisih: $selisih'), trailing: selisih.abs()>=3? Chip(label: const Text('MERAH >=3', style: TextStyle(color: Colors.white, fontSize:10)), backgroundColor: Colors.red) : selisih.abs()>=1? Chip(label: const Text('KUNING 1-2', style: TextStyle(fontSize:10)), backgroundColor: Colors.amber) : null)),
@@ -38,7 +37,6 @@ class _OpnameState extends ConsumerState<OpnameStockPage> {
             if(mounted) setState(()=> tgl=DateTime(d.year,d.month,d.day,t?.hour??DateTime.now().hour,t?.minute??DateTime.now().minute));
           }
         }),
-        TextField(controller: rakC, decoration: const InputDecoration(labelText:'Rak Baru')),
         TextField(controller: notesC, decoration: const InputDecoration(labelText:'Keterangan Opname')),
         const SizedBox(height:20),
         ElevatedButton(onPressed: () async {
@@ -50,7 +48,7 @@ class _OpnameState extends ConsumerState<OpnameStockPage> {
             return;
           }
           try{
-            await ref.read(localDatabaseProvider).stockMutationDao.catatOpname(productId: pid!, stokFisik: fisik, refNo: 'OPN-${tgl.millisecondsSinceEpoch}', userId: 'owner-01', notes: notesC.text, date: tgl, newRack: rakC.text.isEmpty?null:rakC.text);
+            await ref.read(localDatabaseProvider).stockMutationDao.catatOpname(productId: pid!, stokFisik: fisik, refNo: 'OPN-${tgl.millisecondsSinceEpoch}', userId: 'owner-01', notes: notesC.text, date: tgl);
             if(mounted) Navigator.pop(context);
           }catch(e){
             if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: ${'$e'.replaceFirst('Exception: ', '')}'), backgroundColor: Colors.red.shade700));
