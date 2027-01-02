@@ -67,7 +67,7 @@ class DashboardOwnerPage extends ConsumerWidget {
                       context,
                       'Faktur Menunggu Owner',
                       '${snap.data?.length ?? 0} faktur sales',
-                      'Edit · Kirim · Tidak Kirim · Bukti absen',
+                      'Edit · Kirim · Tidak Kirim',
                       Icons.fact_check_rounded,
                       Colors.deepPurple,
                       () => Navigator.push(

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
-import 'package:ud_putra_kasir/features/auth/rooms/gps_absen.dart';
 
 /// [KEWENANGAN-OWNER] Kotak masuk faktur sales Menunggu Owner.
 /// Owner bisa Edit, tap Kirim (waktu tap jadi waktu faktur, stok
@@ -364,53 +363,6 @@ class _FakturMenungguPageState extends ConsumerState<FakturMenungguPage> {
                     ),
                 ],
               );
-            },
-          ),
-          const SizedBox(height: 20),
-          const Text('Bukti Absen Kunjungan',
-              style:
-                  TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w900)),
-          StreamBuilder<List<KunjunganAbsenData>>(
-            stream: (db.select(db.kunjunganAbsens)
-                  ..orderBy([(t) => OrderingTerm.desc(t.waktuGps)])
-                  ..limit(50))
-                .watch(),
-            builder: (_, snap) {
-              final list = snap.data ?? [];
-              if (list.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Belum ada absen kunjungan.'),
-                );
-              }
-              return Column(children: [
-                for (final a in list)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.photo_camera_rounded),
-                    title: Text('${a.salesName} · ${a.customerName}',
-                        style: const TextStyle(fontFamily: 'Poppins')),
-                    subtitle: Text(
-                        '${a.waktuGps.day}/${a.waktuGps.month}/${a.waktuGps.year} '
-                        '${a.waktuGps.hour.toString().padLeft(2, '0')}:${a.waktuGps.minute.toString().padLeft(2, '0')} · ${a.alamat}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontFamily: 'Poppins')),
-                    onTap: () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor:
-                          Theme.of(context).colorScheme.surface,
-                      builder: (_) => SafeArea(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(16),
-                          child: BuktiAbsenSheet(absen: a),
-                        ),
-                      ),
-                    ),
-                  ),
-              ]);
             },
           ),
         ],
