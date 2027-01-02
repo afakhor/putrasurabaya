@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/local_database.dart';
 import '../../../core/utils/config.dart';
 import 'package:intl/intl.dart';
+import 'faktur_menunggu_page.dart';
 import 'master_barang_page.dart';
 import 'payables/payables_dashboard_page.dart';
 import 'receivables/receivables_dashboard_page.dart';
@@ -56,7 +57,24 @@ class DashboardOwnerPage extends ConsumerWidget {
                 _card(context, 'Piutang Customer', fmt.format(d.totalSisaPiutang), '${d.jumlahPiutangAktif} faktur belum lunas', Icons.receipt_long_rounded, Colors.orange, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReceivablesDashboardPage()))),
                 _card(context, 'Hutang Supplier', fmt.format(d.totalSisaHutang), '${d.jumlahHutangAktif} faktur belum lunas', Icons.money_off_rounded, Colors.red, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PayablesDashboardPage()))),
                 _card(context, 'Stok Menipis', '${d.stokMenipisCount} item', 'Stok di bawah min stock', Icons.warning_rounded, Colors.purple, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MasterBarangPage()))),
-                _card(context, 'Data Realtime', 'Selalu Update', 'Otomatis dari database', Icons.bolt_rounded, Colors.teal, null),
+                StreamBuilder<List<SalesOrderData>>(
+                  stream: (db.select(db.salesOrders)
+                        ..where((t) =>
+                            t.status.equals('menunggu_owner') |
+                            t.status.equals('belum_terkirim')))
+                      .watch(),
+                  builder: (_, snap) => _card(
+                      context,
+                      'Faktur Menunggu Owner',
+                      '${snap.data?.length ?? 0} faktur sales',
+                      'Edit · Kirim · Tidak Kirim · Bukti absen',
+                      Icons.fact_check_rounded,
+                      Colors.deepPurple,
+                      () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const FakturMenungguPage()))),
+                ),
               ],
             ),
             const SizedBox(height: 16),

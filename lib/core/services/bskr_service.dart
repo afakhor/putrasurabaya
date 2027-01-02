@@ -73,7 +73,9 @@ class BskrService {
       "SELECT name FROM sqlite_master WHERE type='table' "
       "AND name NOT LIKE 'sqlite_%' AND name != 'drift_schema'",
     ).get();
-    return rows.map((r) => r.read<String>('name')).toList()..sort();
+    // [GPS-CAMERA] foto absen tidak ikut .bskr: tabelnya dikecualikan
+    // dari ekspor dan tidak ditimpa saat impor.
+    return rows.map((r) => r.read<String>('name')).where((n) => n != 'kunjungan_absens').toList()..sort();
   }
 
   Future<String> ekspor() async {

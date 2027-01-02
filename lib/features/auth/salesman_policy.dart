@@ -30,6 +30,10 @@ class SalesmanPolicy {
       case 'canProcessReturn':
         // Artinya mengajukan retur, bukan memutuskan retur final.
         return user.canProcessReturn;
+      case 'canEditSalesOrderAfterSave':
+      case 'canSendSalesInvoice':
+      case 'canAddProduct':
+      case 'canEditProduct':
       case 'canOverridePrice':
       case 'canGiveDiscount':
       case 'canVoidTransaction':
@@ -49,9 +53,9 @@ class SalesmanPolicy {
     'Melihat dashboard tugasnya: faktur, omset dirinya, piutang jatuh tempo, pengajuan, dan status sinkron.',
     'Melihat katalog, harga jual sesuai tier customer, dan stok tampil.',
     'Melihat customer yang menjadi tanggung jawabnya.',
-    'Membuat dan melanjutkan draft faktur.',
-    'Memfinalkan faktur harga normal untuk customer aktif tugasnya.',
-    'Mencetak atau membagikan faktur final.',
+    'Membuat faktur hanya untuk customer tugas aktif, tanpa form customer baru di faktur.',
+    'Faktur tersimpan sebagai draft Menunggu Owner; sesudah simpan tidak bisa edit, hanya melihat status.',
+    'Katalog barang hanya bisa dilihat, tidak bisa tambah atau edit barang.',
     'Melihat riwayat faktur dan piutang customer tugasnya.',
     'Menerima pembayaran tunai/transfer bila diizinkan Owner, termasuk pembayaran sebagian.',
     'Mengajukan diskon, void, retur, customer baru, update customer, naik tier, tempo, dan plafon.',
@@ -66,7 +70,9 @@ class SalesmanPolicy {
     'Menginput customer, barang, qty, harga, dan pembayaran dengan benar.',
     'Tidak menjanjikan diskon, tempo, plafon, atau stok melebihi kewenangan.',
     'Customer baru dan update identitas customer menunggu persetujuan Owner.',
-    'Diskon membuat faktur Draft Menunggu Owner; stok belum keluar dan piutang belum lahir.',
+    'Semua faktur sales Draft Menunggu Owner; stok belum keluar dan piutang belum lahir sampai Owner tap Kirim.',
+    'Keputusan kirim atau tidak kirim ada di Owner; waktu Owner tap Kirim menjadi waktu faktur.',
+    'Absen kunjungan dengan GPS Camera: lokasi dan waktu tidak bisa diedit, fake GPS ditolak.',
     'Customer blacklist, piutang telat berat, atau plafon penuh tidak diberi tempo baru tanpa Owner.',
     'Pembayaran dicatat pada hari yang sama, bukti transfer disimpan, dan uang tunai disetor sesuai aturan toko.',
     'Menagih piutang jatuh tempo dan mencatat janji bayar.',
@@ -87,5 +93,7 @@ class SalesmanPolicy {
     'Stok, opname, kulak, supplier, dan hutang supplier.',
     'HPP, margin, laba, laporan Owner, dan tutup buku.',
     'User, izin, passkey, dan status Salesman.',
+    'Edit faktur sales, keputusan Kirim/Tidak Kirim, dan waktu faktur saat Kirim.',
+    'Tambah dan edit barang di katalog.',
   ];
 }

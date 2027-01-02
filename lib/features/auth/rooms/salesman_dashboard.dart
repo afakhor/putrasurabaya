@@ -10,6 +10,8 @@ import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
 import 'package:ud_putra_kasir/core/utils/dashboard_salesman.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 import 'package:ud_putra_kasir/core/utils/pembagian_customer.dart';
+import 'package:ud_putra_kasir/core/utils/tagihan_tempo.dart';
+import 'package:ud_putra_kasir/features/auth/rooms/gps_absen.dart';
 import 'package:ud_putra_kasir/features/auth/salesman_policy.dart';
 import 'package:ud_putra_kasir/features/auth/superuser/product/product_page.dart';
 import 'package:ud_putra_kasir/features/auth/superuser/widgets/daftar_faktur_arus.dart';
@@ -54,10 +56,11 @@ class _Data {
   final List<CustomerData> customerSaya;
   final List<CustomerData> pengajuanCustomer;
   final List<SalesOrderData> pesananSaya;
+  final List<KunjunganAbsenData> absenHariIni;
   final double target;
   const _Data(this.txSaya, this.produk, this.qtySaya30,
       this.qtyTeam30, this.piutangSaya, this.customerSaya,
-      this.pengajuanCustomer, this.pesananSaya, this.target);
+      this.pengajuanCustomer, this.pesananSaya, this.absenHariIni, this.target);
 }
 
 const _namaHariPanjang = [
@@ -90,15 +93,9 @@ String _tglPendek(DateTime t) =>
 class _State extends ConsumerState<SalesmanDashboard> {
   Future<_Data>? _future;
   Map<int, List<String>> _planning = {for (var i = 1; i <= 6; i++) i: []};
-  Set<String> _selesaiHariIni = {};
   String? _terpilihId;
 
   String get _planKey => 'planning_kunjungan_${widget.user.id}';
-  String get _selesaiKey {
-    final n = DateTime.now();
-    return 'kunjungan_selesai_${widget.user.id}_${n.year}-${n.month}-${n.day}';
-  }
-
   int get _hariIni {
     final w = DateTime.now().weekday;
     return w > 6 ? 1 : w;
@@ -116,10 +113,8 @@ class _State extends ConsumerState<SalesmanDashboard> {
   Future<void> _muatPlanning() async {
     final prefs = await SharedPreferences.getInstance();
     final teks = prefs.getString(_planKey);
-    final selesai = prefs.getStringList(_selesaiKey) ?? const [];
     if (!mounted) return;
     setState(() {
-      _selesaiHariIni = selesai.toSet();
       if (teks != null && teks.isNotEmpty) {
         try {
           final map = jsonDecode(teks) as Map<String, dynamic>;
@@ -138,18 +133,6 @@ class _State extends ConsumerState<SalesmanDashboard> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_planKey,
         jsonEncode({for (var i = 1; i <= 6; i++) '$i': _planning[i] ?? []}));
-  }
-
-  Future<void> _toggleSelesai(String customerId) async {
-    setState(() {
-      if (_selesaiHariIni.contains(customerId)) {
-        _selesaiHariIni.remove(customerId);
-      } else {
-        _selesaiHariIni.add(customerId);
-      }
-    });
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_selesaiKey, _selesaiHariIni.toList());
   }
 
   Future<_Data> _muat() async {
@@ -207,8 +190,16 @@ class _State extends ConsumerState<SalesmanDashboard> {
         .toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
+    final n0 = DateTime.now();
+    final absenHariIni = (await db.select(db.kunjunganAbsens).get())
+        .where((a) =>
+            a.salesId == uid &&
+            a.waktuGps.year == n0.year &&
+            a.waktuGps.month == n0.month &&
+            a.waktuGps.day == n0.day)
+        .toList();
     return _Data(txSaya, produk, qtySaya, qtyTeam, piutangSaya,
-        customerSaya, pengajuanCustomer, pesananSaya,
+        customerSaya, pengajuanCustomer, pesananSaya, absenHariIni,
         saya?.targetOmsetBulan ?? 0);
   }
 
@@ -314,8 +305,8 @@ class _State extends ConsumerState<SalesmanDashboard> {
     final idsHariIni = (_planning[_hariIni] ?? const <String>[])
         .where(byId.containsKey)
         .toList();
-    final selesai =
-        idsHariIni.where(_selesaiHariIni.contains).length;
+    final selesaiIds = d.absenHariIni.map((a) => a.customerId).toSet();
+    final selesai = idsHariIni.where(selesaiIds.contains).length;
     final terpilih = _tokoTerpilih(d);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
@@ -405,7 +396,8 @@ class _State extends ConsumerState<SalesmanDashboard> {
   }
 
   Widget _barisTokoRks(_Data d, CustomerData c, {required bool terpilih}) {
-    final selesai = _selesaiHariIni.contains(c.id);
+    final absen = d.absenHariIni.where((a) => a.customerId == c.id).firstOrNull;
+    final selesai = absen != null;
     final sisa = _sisaTagihanCustomer(d, c.id);
     return InkWell(
       onTap: () => setState(() => _terpilihId = c.id),
@@ -433,7 +425,7 @@ class _State extends ConsumerState<SalesmanDashboard> {
                           color: Colors.white)),
                   Text(
                       sisa > 0
-                          ? 'Sisa ${formatRupiah(sisa)}'
+                          ? 'Sisa ${formatRupiah(sisa)} · ${_labelTempoTerdekat(d, c.id)}'
                           : 'Tidak ada sisa tagihan',
                       style: const TextStyle(
                           fontFamily: 'Poppins',
@@ -443,7 +435,24 @@ class _State extends ConsumerState<SalesmanDashboard> {
               ),
             ),
             InkWell(
-              onTap: () => _toggleSelesai(c.id),
+              onTap: () async {
+                if (absen != null) {
+                  _sheet('Bukti Absen · ${c.name}',
+                      BuktiAbsenSheet(absen: absen));
+                  return;
+                }
+                final hasil = await absenKunjunganGps(context,
+                    db: ref.read(localDatabaseProvider),
+                    toko: c,
+                    user: widget.user);
+                if (hasil != null) {
+                  _segarkan();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text('✓ Absen ${c.name} tersimpan')));
+                  }
+                }
+              },
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -453,7 +462,7 @@ class _State extends ConsumerState<SalesmanDashboard> {
                       : Colors.white.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(99),
                 ),
-                child: Text(selesai ? 'Selesai' : 'Belum',
+                child: Text(selesai ? '✓ Selesai' : '📷 Absen',
                     style: TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 10,
@@ -467,6 +476,21 @@ class _State extends ConsumerState<SalesmanDashboard> {
         ),
       ),
     );
+  }
+
+  String _labelTempoTerdekat(_Data d, String customerId) {
+    DateTime? terdekat;
+    for (final r in d.piutangSaya) {
+      if (r.customerId != customerId && r.customerIdRef != customerId) {
+        continue;
+      }
+      final sisa = sisaTagihan(r.remainingAmount, r.remaining);
+      if (tagihanLunas(r.status, sisa) || r.dueDate == null) continue;
+      if (terdekat == null || r.dueDate!.isBefore(terdekat)) {
+        terdekat = r.dueDate;
+      }
+    }
+    return labelTempo(terdekat);
   }
 
   double _sisaTagihanCustomer(_Data d, String customerId) {
@@ -504,9 +528,7 @@ class _State extends ConsumerState<SalesmanDashboard> {
       }
     }
     final spBelum = d.pesananSaya
-        .where((o) =>
-            !suratPesananJadiFaktur(o.status, o.transactionId) &&
-            o.status.toLowerCase() != 'batal')
+        .where((o) => o.status == 'menunggu_owner' || o.status == 'belum_terkirim')
         .length;
     final fastTeam =
         d.produk.where((p) => isFastMoving(d.qtyTeam30[p.id] ?? 0)).length;
@@ -540,16 +562,14 @@ class _State extends ConsumerState<SalesmanDashboard> {
         sub: toko == null
             ? formatRupiah(tempoTotal)
             : '${toko.name} · ${formatRupiah(_sisaTagihanCustomer(d, toko.id))}',
-        onTap: () {
-          if (toko == null) return;
-          _sheet('Tagihan · ${toko.name}', _tagihanToko(d, toko));
-        },
+        onTap: () => _sheet('Tagihan Jatuh Tempo Hari Ini',
+            _tagihanHariIni(d)),
       ),
       _Kotak(
         icon: Icons.assignment_rounded,
         judul: 'Surat Pesanan',
         nilai: '${d.pesananSaya.length}',
-        sub: '$spBelum belum jadi faktur',
+        sub: '$spBelum menunggu Owner',
         onTap: () {
           if (toko == null) return;
           _sheet('Surat Pesanan · ${toko.name}',
@@ -630,6 +650,59 @@ class _State extends ConsumerState<SalesmanDashboard> {
         childAspectRatio: 1.45,
       ),
       itemBuilder: (_, i) => kotak[i],
+    );
+  }
+
+  // [TAGIHAN-TEMPO] Tap kotak: semua tagihan jatuh tempo hari
+  // ini. Tap toko kunjungan: kotak menampilkan tagihan toko itu
+  // (sub kotak) dan daftar toko lewat _tagihanToko.
+  Widget _tagihanHariIni(_Data d) {
+    final hariIni = d.piutangSaya.where((r) {
+      final sisa = sisaTagihan(r.remainingAmount, r.remaining);
+      return sisa > 0 && jatuhTempoHariIni(r.dueDate);
+    }).toList();
+    if (hariIni.isEmpty) {
+      return const Text('Tidak ada tagihan jatuh tempo hari ini.',
+          style: _kecil);
+    }
+    final namaById = {for (final c in d.customerSaya) c.id: c.name};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final r in hariIni)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Container(
+              width: 14,
+              height: 40,
+              decoration: BoxDecoration(
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(4)),
+            ),
+            title: Text(
+                '${r.customerName ?? namaById[r.customerId ?? r.customerIdRef] ?? ''} · ${r.invoiceNo ?? r.id}',
+                style: _kecilBold),
+            subtitle: Text(labelTempo(r.dueDate,
+                sisa: sisaTagihan(r.remainingAmount, r.remaining)),
+                style: _kecil),
+            trailing: Text(
+                formatRupiah(
+                    sisaTagihan(r.remainingAmount, r.remaining)),
+                style: _kecilBold),
+            onTap: () {
+              final toko = d.customerSaya
+                  .where((c) =>
+                      c.id == r.customerId || c.id == r.customerIdRef)
+                  .firstOrNull;
+              if (toko != null) {
+                Navigator.pop(context);
+                setState(() => _terpilihId = toko.id);
+                _sheet('Tagihan · ${toko.name}', _tagihanToko(d, toko));
+              }
+            },
+          ),
+      ],
     );
   }
 
@@ -1189,157 +1262,12 @@ class _SuratPesananSheet extends ConsumerStatefulWidget {
 }
 
 class _SuratPesananSheetState extends ConsumerState<_SuratPesananSheet> {
-  bool _sibuk = false;
+  final bool _sibuk = false;
 
   List<SalesOrderData> get _pesanan => widget.data.pesananSaya
       .where((o) => o.customerId == widget.toko.id)
       .toList()
     ..sort((a, b) => b.date.compareTo(a.date));
-
-  Future<void> _terkirimJadiFaktur(SalesOrderData o) async {
-    if (o.discountStatus == 'menunggu_owner') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Diskon menunggu Owner. Belum bisa jadi faktur.')));
-      return;
-    }
-    var metode = 'TUNAI';
-    var tempo = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          backgroundColor: Theme.of(ctx).colorScheme.surface,
-          title: Text('${o.orderNo} terkirim?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(formatRupiah(o.grandTotal), style: _kecilBold),
-              const SizedBox(height: 12),
-              Wrap(spacing: 6, children: [
-                for (final m in const ['TUNAI', 'TF'])
-                  ChoiceChip(
-                    label: Text(m),
-                    selected: metode == m,
-                    onSelected: (_) => setDlg(() => metode = m),
-                  ),
-              ]),
-              const SizedBox(height: 8),
-              Wrap(spacing: 6, children: [
-                ChoiceChip(
-                  label: const Text('COD'),
-                  selected: !tempo,
-                  onSelected: (_) => setDlg(() => tempo = false),
-                ),
-                ChoiceChip(
-                  label: const Text('TITIP'),
-                  selected: tempo,
-                  onSelected: (_) => setDlg(() => tempo = true),
-                ),
-              ]),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Batal')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Terkirim · Jadi Faktur')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _sibuk = true);
-    try {
-      final db = ref.read(localDatabaseProvider);
-      final items = await (db.select(db.salesOrderItems)
-            ..where((t) => t.orderId.equals(o.id)))
-          .get();
-      if (items.isEmpty) throw Exception('Surat pesanan kosong');
-      final now = DateTime.now();
-      final txId = 'TRX-${now.microsecondsSinceEpoch}';
-      final invoiceNo = 'INV-${now.millisecondsSinceEpoch}';
-      final hariTempo = int.tryParse(
-              RegExp(r'\d+').firstMatch(widget.toko.paymentType)?.group(0) ??
-                  '') ??
-          30;
-      final itemCompanions = <TransactionItemsCompanion>[];
-      for (var i = 0; i < items.length; i++) {
-        final it = items[i];
-        final prod = await db.productDao.getProductById(it.productId);
-        itemCompanions.add(TransactionItemsCompanion.insert(
-          id: '$txId-$i',
-          transactionId: txId,
-          productId: it.productId,
-          productName: it.productName,
-          unit: it.unit,
-          quantity: it.quantity,
-          tier1Price: prod?.sellPriceTier1 ?? it.price,
-          tier2Price: prod?.sellPriceTier2 ?? it.price,
-          tier3Price: prod?.sellPriceTier3 ?? it.price,
-          appliedTierPrice: it.price,
-          subtotal: it.subtotal,
-          conversionFactor: Value(it.conversionFactor),
-          selectedTier: Value(it.selectedTier == 0 ? 1 : it.selectedTier),
-          buyPriceAtTransaction: Value(prod?.buyPrice ?? 0),
-        ));
-      }
-      // Satu transaksi: faktur (stok keluar + piutang lahir lewat
-      // jalur lama) dan tanda terkirim di surat pesanan.
-      await db.transaction(() async {
-        final segar = await (db.select(db.salesOrders)
-              ..where((t) => t.id.equals(o.id)))
-            .getSingle();
-        if (suratPesananJadiFaktur(segar.status, segar.transactionId)) {
-          throw Exception('Sudah jadi faktur ${segar.invoiceNo ?? ''}');
-        }
-        await db.prosesTransaksiPenyimpanan(
-          dataTransaksi: TransactionsCompanion.insert(
-            id: txId,
-            invoiceNo: invoiceNo,
-            salesId: Value(widget.user.id),
-            customerId: Value(widget.toko.id),
-            subtotal: o.subtotal,
-            grandTotal: o.grandTotal,
-            discountTotal: Value(o.discountTotal),
-            payAmount: Value(tempo ? 0 : o.grandTotal),
-            remainingDebt: Value(tempo ? o.grandTotal : 0),
-            paymentMethod: Value(metode),
-            status: Value(tempo ? 'unpaid' : 'paid'),
-            dueDate:
-                Value(tempo ? now.add(Duration(days: hariTempo)) : null),
-            notes: Value('Surat Pesanan ${o.orderNo}'),
-            date: Value(now),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ),
-          itemTransaksi: itemCompanions,
-        );
-        await (db.update(db.salesOrders)..where((t) => t.id.equals(o.id)))
-            .write(SalesOrdersCompanion(
-          status: const Value('terkirim'),
-          transactionId: Value(txId),
-          invoiceNo: Value(invoiceNo),
-          deliveredAt: Value(now),
-          updatedAt: Value(now),
-          isSynced: const Value(false),
-        ));
-      });
-      widget.onBerubah();
-      if (!mounted) return;
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('✓ ${o.orderNo} jadi faktur $invoiceNo')));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('$e')));
-    } finally {
-      if (mounted) setState(() => _sibuk = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1351,7 +1279,7 @@ class _SuratPesananSheetState extends ConsumerState<_SuratPesananSheet> {
           width: double.infinity,
           child: FilledButton.icon(
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Buat Surat Pesanan'),
+            label: const Text('Buat Faktur · Menunggu Owner'),
             onPressed: _sibuk
                 ? null
                 : () async {
@@ -1392,7 +1320,7 @@ class _SuratPesananSheetState extends ConsumerState<_SuratPesananSheet> {
                   shape: BoxShape.circle,
                 ),
                 child: Center(
-                  child: Text(jadi ? '✓' : '!',
+                  child: Text(jadi ? '✓' : o.status == 'tidak_dikirim' ? '✕' : '⏳',
                       style: TextStyle(
                           fontWeight: FontWeight.w900,
                           color: jadi ? const Color(0xFF166534) : null)),
@@ -1400,11 +1328,11 @@ class _SuratPesananSheetState extends ConsumerState<_SuratPesananSheet> {
               ),
               title: Text(o.orderNo, style: _kecilBold),
               subtitle: Text(
-                  '${_tglPendek(o.date)} · ${jadi ? 'Faktur ${o.invoiceNo ?? ''}' : 'Belum terkirim'}'
+                  '${_tglPendek(o.date)} · ${jadi ? 'Terkirim · Faktur ${o.invoiceNo ?? ''}' : o.status == 'tidak_dikirim' ? 'Tidak Dikirim Owner' : 'Menunggu Owner'}'
                   '${o.discountStatus == 'menunggu_owner' ? ' · Diskon menunggu Owner' : ''}',
                   style: _kecil),
               trailing: Text(formatRupiah(o.grandTotal), style: _kecilBold),
-              onTap: jadi || _sibuk ? null : () => _terkirimJadiFaktur(o),
+              onTap: null,
             );
           }),
       ],
@@ -1480,6 +1408,7 @@ class _BuatPesananSheetState extends ConsumerState<_BuatPesananSheet> {
               customerId: widget.toko.id,
               customerName: Value(widget.toko.name),
               salesId: Value(widget.user.id),
+              status: const Value('menunggu_owner'),
               subtotal: Value(subtotal),
               grandTotal: Value(subtotal),
               date: Value(now),
@@ -1588,7 +1517,7 @@ class _BuatPesananSheetState extends ConsumerState<_BuatPesananSheet> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: _sibuk || total <= 0 ? null : _simpan,
-                child: Text('Simpan · ${formatRupiah(total)}'),
+                child: Text('Simpan Draft Menunggu Owner · ${formatRupiah(total)}'),
               ),
             ),
           ],

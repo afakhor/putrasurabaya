@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
+import 'package:ud_putra_kasir/core/utils/tagihan_tempo.dart';
 
 /// [CERMIN-ARUS] Satu baris faktur gabungan header + piutang/hutang.
 /// COD lunas dan riwayat lama ikut tampil, TITIP tidak dobel.
@@ -151,6 +152,19 @@ class _DaftarFakturArusState extends State<DaftarFakturArus> {
             margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             child: ListTile(
               onTap: () => f.buka(widget.tanggalBayar ?? DateTime.now()),
+              leading: Container(
+                width: 14,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: switch (warnaTempo(f.dueDate, sisa: f.sisa)) {
+                    WarnaTempo.merah => Colors.red,
+                    WarnaTempo.kuning => Colors.amber,
+                    WarnaTempo.hijau => Colors.green,
+                    WarnaTempo.lunas => Colors.grey,
+                  },
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
               title: Text('${f.nama} · ${f.invoice}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -160,7 +174,7 @@ class _DaftarFakturArusState extends State<DaftarFakturArus> {
                 '${f.sistem} · ${f.tanggal.toString().substring(0, 10)}'
                 '${f.dueDate == null ? '' : ' · JT ${f.dueDate!.toString().substring(0, 10)}'}'
                 '${_jtTanggalTerpilih(f) ? ' · JT TANGGAL INI' : ''}'
-                '${f.sisa <= 0 ? ' · Lunas' : ''}',
+                ' · ${labelTempo(f.dueDate, sisa: f.sisa)}',
                 style: const TextStyle(fontSize: 11),
               ),
               trailing: Column(

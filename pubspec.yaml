@@ -36,6 +36,10 @@ dependencies:
   # TAMBAHAN KUNCI 99% ANTI CRACK
   flutter_secure_storage: ^9.2.2
   encrypt: ^5.0.3
+  geolocator: ^13.0.2
+  geocoding: ^3.0.0
+  image: ^4.3.0
+  crypto: ^3.0.3
 flutter:
   uses-material-design: true
 dev_dependencies:
