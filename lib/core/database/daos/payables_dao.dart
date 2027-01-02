@@ -55,7 +55,7 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
     return q.watch().map((rows) => rows.map((r) => PayableWithSupplier(payable: r.readTable(payables), supplier: r.readTable(suppliers))).toList());
   }
   // [BAYAR-KALENDER] Tanggal bayar dari kalender terpilih.
-  Future<bool> bayarAngsuranHutang({required String payableId, required double nominalBayar, required String paymentMethod, String? notes, DateTime? paymentDate}) async {
+  Future<bool> bayarAngsuranHutang({required String payableId, required double nominalBayar, required String paymentMethod, String? notes, DateTime? paymentDate, String userId = 'owner-01', String userRole = 'owner'}) async {
     final tanggalBayar = paymentDate ?? DateTime.now();
     await db.pastikanTanggalTerbuka(tanggalBayar, aksi: 'Pembayaran hutang'); // [CERMIN-LABA]
     if (nominalBayar <= 0) throw Exception('Nominal tidak valid');
@@ -72,13 +72,13 @@ class PayablesDao extends DatabaseAccessor<LocalDatabase> with _$PayablesDaoMixi
       );
       await into(debtPayments).insert(DebtPaymentsCompanion.insert(
         id: 'PAY-AP-${DateTime.now().millisecondsSinceEpoch}',
-        refId: Value(payableId), type: Value('payable'), userId: const Value('system'),
+        refId: Value(payableId), type: Value('payable'), userId: Value(userId),
         amount: Value(actualBayar), paymentMethod: Value(paymentMethod), notes: Value(notes?? 'Angsuran Hutang'),
         isSynced: const Value(false), paymentDate: Value(tanggalBayar)
       ));
       final logId = 'LOG-PAY-${DateTime.now().microsecondsSinceEpoch}';
       await into(auditLogs).insert(AuditLogsCompanion.insert(
-        id: logId, userId: 'owner-01', userRole: const Value('owner'), actionType: 'BAYAR_HUTANG',
+        id: logId, userId: userId, userRole: Value(userRole), actionType: 'BAYAR_HUTANG',
         tblName: const Value('payables'), referenceId: Value(item.purchaseId?? payableId), recordId: Value(payableId),
         oldValue: Value('{"sisa_lama":$oldSisa}'), newValue: Value('{"bayar":$actualBayar,"sisa_baru":$newRemaining}'),
         description: Value('BAYAR HUTANG ${item.purchaseId} Supplier ${item.supplierName} Bayar $actualBayar Sisa $oldSisa -> $newRemaining via $paymentMethod tanggal $tanggalBayar ${notes??""}'),

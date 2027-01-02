@@ -66,6 +66,16 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserData?>> {
   Future<void> _finishLogin(UserData? user, String error) async {
     if (user == null) throw Exception(error);
     await _saveSession(user.id);
+    // [LOG-AKTIVITAS] Login masuk LOG AUDIT owner-only.
+    try {
+      await ref.read(localDatabaseProvider).auditLogDao.catat(
+            userId: user.id,
+            userRole: user.isSalesman ? 'salesman' : 'owner',
+            aksi: 'LOGIN',
+            judul: '${user.isSalesman ? 'Salesman' : 'Owner'} login ${user.name}',
+            deskripsi: 'Login ${DateTime.now()}',
+          );
+    } catch (_) {}
     ref.read(currentUserProvider.notifier).state = user;
     state = AsyncValue.data(user);
   }
@@ -107,6 +117,20 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserData?>> {
   }
 
   Future<void> logout() async {
+    // [LOG-AKTIVITAS] Logout masuk LOG AUDIT owner-only.
+    final keluar = ref.read(currentUserProvider);
+    if (keluar != null) {
+      try {
+        await ref.read(localDatabaseProvider).auditLogDao.catat(
+              userId: keluar.id,
+              userRole: keluar.isSalesman ? 'salesman' : 'owner',
+              aksi: 'LOGOUT',
+              judul:
+                  '${keluar.isSalesman ? 'Salesman' : 'Owner'} logout ${keluar.name}',
+              deskripsi: 'Logout ${DateTime.now()}',
+            );
+      } catch (_) {}
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('current_user_id');
     ref.read(currentUserProvider.notifier).state = null;

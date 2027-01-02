@@ -97,7 +97,7 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
     });
   }
   // [BAYAR-KALENDER] Tanggal bayar dari kalender terpilih.
-  Future<bool> bayarAngsuranPiutang({required String receivableId, required double nominalBayar, required String paymentMethod, required String userId, String? proofImage, String? notes, DateTime? paymentDate}) async {
+  Future<bool> bayarAngsuranPiutang({required String receivableId, required double nominalBayar, required String paymentMethod, required String userId, String userRole = 'owner', String? proofImage, String? notes, DateTime? paymentDate}) async {
     final tanggalBayar = paymentDate ?? DateTime.now();
     await db.pastikanTanggalTerbuka(tanggalBayar, aksi: 'Pembayaran piutang'); // [CERMIN-LABA]
     if(nominalBayar<=0) throw Exception('Nominal tidak valid');
@@ -120,7 +120,7 @@ class ReceivablesDao extends DatabaseAccessor<LocalDatabase> with _$ReceivablesD
         }
       }
       await into(debtPayments).insert(DebtPaymentsCompanion.insert(id: 'PAY-AR-${now.microsecondsSinceEpoch}', refId: Value(receivableId), type: Value('receivable'), userId: Value(userId), amount: Value(actualBayar), paymentMethod: Value(paymentMethod), proofImage: Value(proofImage), notes: Value(notes??(newStatus==DebtStatus.paid||newStatus==DebtStatus.lunas?'Pelunasan':'Angsuran')), isSynced: const Value(false), paymentDate: Value(tanggalBayar)));
-      await db.auditLogDao.catat(userId: userId, aksi: 'BAYAR_PIUTANG', judul: 'Bayar piutang $actualBayar', deskripsi: '${item.invoiceNo ?? receivableId} via $paymentMethod sisa $actualNewRemaining', referensi: receivableId);
+      await db.auditLogDao.catat(userId: userId, userRole: userRole, aksi: 'BAYAR_PIUTANG', judul: 'Bayar piutang $actualBayar', deskripsi: '${item.invoiceNo ?? receivableId} via $paymentMethod sisa $actualNewRemaining waktu $tanggalBayar', referensi: receivableId);
       return true;
     });
   }

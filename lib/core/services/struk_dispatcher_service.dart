@@ -1,7 +1,7 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:ud_putra_kasir/core/services/printer_service.dart'; // Sesuaikan path
+import 'package:ud_putra_kasir/core/utils/bukti_bayar_thermal.dart';
+import 'package:ud_putra_kasir/core/utils/permission_helper.dart';
 
 class StrukDispatcherService {
   
@@ -32,28 +32,24 @@ class StrukDispatcherService {
   // ===========================================================================
   // 2. 2-PLAY THERMAL (Cetak 2x Opsional)
   // ===========================================================================
-  static Future<void> printThermal({
+  static Future<int> printThermal({
     required List<int> bytes,
     required PrinterService printerService,
     int copies = 2,
   }) async {
-    final bool isConnected = await printerService.isConnected();
-    
-    if (!isConnected) {
-      debugPrint("Printer tidak terhubung!");
-      return;
-    }
-
+    if (!await printerService.isConnected()) return 0;
+    var berhasil = 0;
     for (int i = 0; i < copies; i++) {
-      bool success = await printerService.printBytes(bytes);
-      if (success) {
-        debugPrint("Cetak copy ke-${i + 1} berhasil");
-      }
-      
-      // Jeda 1 detik antar cetak agar buffer printer tidak penuh/hang
+      if (await printerService.printBytes(bytes)) berhasil++;
       if (i < copies - 1) {
-        await Future.delayed(const Duration(seconds: 1));
+        await Future<void>.delayed(const Duration(seconds: 1));
       }
     }
+    return berhasil;
   }
+
+  /// [PRINT-BAYAR-2PLY] Bukti pembayaran dua rangkap.
+  static Future<int> printBuktiBayar2Ply(BuktiBayar bukti,
+          {PrinterService? printerService}) =>
+      cetakBuktiBayar2Ply(bukti, printer: printerService);
 }

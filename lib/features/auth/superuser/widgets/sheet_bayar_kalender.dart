@@ -2,6 +2,8 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
 import 'package:ud_putra_kasir/core/utils/bayar_kalender.dart';
+import 'package:ud_putra_kasir/core/utils/bukti_bayar_thermal.dart';
+import 'package:ud_putra_kasir/core/utils/permission_helper.dart';
 import 'package:ud_putra_kasir/core/utils/format_rupiah.dart';
 
 /// [BAYAR-KALENDER] Satu sheet untuk Piutang Customer dan Hutang
@@ -183,6 +185,8 @@ class _SheetBayarState extends State<_SheetBayar> {
   String _metode = 'TUNAI';
   bool _menyimpan = false;
   bool _pernahBayar = false;
+  BuktiBayar? _buktiTerakhir;
+  bool _mencetak = false;
   List<BarisLogBayar> _log = const [];
 
   @override
@@ -215,7 +219,9 @@ class _SheetBayarState extends State<_SheetBayar> {
     if (nominal <= 0 || _menyimpan) return;
     setState(() => _menyimpan = true);
     try {
-      await widget.onSelesai(nominal, _metode, _tanggal);
+      // [PRINT-BAYAR-2PLY] Hari ini = waktu input sungguhan.
+      final waktu = waktuBayarEfektif(_tanggal, DateTime.now());
+      await widget.onSelesai(nominal, _metode, waktu);
       if (!mounted) return;
       setState(() {
         _menyimpan = false;
@@ -223,6 +229,21 @@ class _SheetBayarState extends State<_SheetBayar> {
         _sisa = sisaSesudahBayar(_sisa, nominal);
         _dibayar += nominal;
         _nominalCtrl.text = teksRupiahInput(_sisa);
+        _buktiTerakhir = BuktiBayar(
+          namaToko: 'PUTRA SURABAYA',
+          jenis: widget.judul.toLowerCase().contains('supplier') ||
+                  widget.judul.toLowerCase().contains('hutang')
+              ? 'HUTANG SUPPLIER'
+              : 'PIUTANG CUSTOMER',
+          nama: widget.nama,
+          invoice: widget.invoice,
+          waktu: waktu,
+          nominal: nominal,
+          metode: _metode,
+          total: widget.total,
+          dibayarSesudah: _dibayar,
+          sisaSesudah: _sisa,
+        );
       });
       await _refreshLog();
     } catch (e) {
@@ -231,6 +252,68 @@ class _SheetBayarState extends State<_SheetBayar> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('$e'), backgroundColor: Colors.red),
       );
+    }
+  }
+
+  Future<void> _cetakBukti() async {
+    final bukti = _buktiTerakhir;
+    if (bukti == null || _mencetak) return;
+    setState(() => _mencetak = true);
+    try {
+      final printer = PrinterService();
+      if (!await printer.isConnected()) {
+        final perangkat = await printer.getPairedDevices();
+        if (!mounted) return;
+        if (perangkat.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text(
+                  'Printer thermal belum ter-pairing Bluetooth. Pairing dulu di Pengaturan HP.')));
+          return;
+        }
+        final pilih = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Theme.of(ctx).colorScheme.surface,
+            title: const Text('Pilih Printer Thermal'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final p in perangkat)
+                    ListTile(
+                      leading: const Icon(Icons.print_rounded),
+                      title: Text(p.name),
+                      subtitle: Text(p.macAdress),
+                      onTap: () => Navigator.pop(ctx, p.macAdress),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+        if (pilih == null) return;
+        if (!await printer.connect(pilih)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('Gagal terhubung ke printer thermal.')));
+          }
+          return;
+        }
+      }
+      final berhasil = await cetakBuktiBayar2Ply(bukti, printer: printer);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(berhasil == 2
+              ? '✓ Bukti tercetak 2ply'
+              : 'Cetak terkirim $berhasil dari 2 rangkap')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Cetak gagal: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _mencetak = false);
     }
   }
 
@@ -300,7 +383,7 @@ class _SheetBayarState extends State<_SheetBayar> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                        '${_tgl(b.tanggal)} · ${b.jenis}${b.keterangan.isEmpty ? '' : ' · ${b.keterangan}'}',
+                        '${formatWaktuLengkap(b.tanggal)} · ${b.jenis}${b.keterangan.isEmpty ? '' : ' · ${b.keterangan}'}',
                         style: const TextStyle(
                             fontFamily: 'Poppins', fontSize: 12)),
                     trailing: Text(formatRupiah(b.nominal),
@@ -377,6 +460,24 @@ class _SheetBayarState extends State<_SheetBayar> {
                             fontFamily: 'Poppins',
                             fontWeight: FontWeight.w800)),
                   ),
+                if (_buktiTerakhir != null) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed: _mencetak ? null : _cetakBukti,
+                      icon: const Icon(Icons.print_rounded),
+                      label: Text(
+                          _mencetak
+                              ? 'Mencetak...'
+                              : 'Cetak Bukti Thermal 2ply',
+                          style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

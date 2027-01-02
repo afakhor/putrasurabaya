@@ -28,6 +28,15 @@ class _FakturMenungguPageState extends ConsumerState<FakturMenungguPage> {
       status: const Value('tidak_dikirim'),
       updatedAt: Value(DateTime.now()),
     ));
+    // [LOG-AKTIVITAS] Keputusan owner ke LOG AUDIT.
+    await db.auditLogDao.catat(
+      userId: 'owner-01',
+      aksi: 'OWNER_TIDAK_KIRIM',
+      judul: 'Owner tidak kirim draft ${o.orderNo}',
+      deskripsi:
+          'Customer ${o.customerName ?? o.customerId} · sales ${o.salesId ?? '-'} · total ${o.grandTotal}',
+      referensi: o.id,
+    );
     if (mounted) setState(() {});
   }
 
@@ -260,6 +269,15 @@ class _FakturMenungguPageState extends ConsumerState<FakturMenungguPage> {
           isSynced: const Value(false),
         ));
       });
+      // [LOG-AKTIVITAS] Keputusan owner ke LOG AUDIT.
+      await db.auditLogDao.catat(
+        userId: 'owner-01',
+        aksi: 'OWNER_KIRIM_FAKTUR',
+        judul: 'Owner kirim draft ${o.orderNo} jadi faktur $invoiceNo',
+        deskripsi:
+            'Customer ${o.customerName ?? o.customerId} · sales ${o.salesId ?? '-'} · total ${o.grandTotal} · waktu faktur $now',
+        referensi: o.id,
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('✓ ${o.orderNo} terkirim, faktur $invoiceNo')));

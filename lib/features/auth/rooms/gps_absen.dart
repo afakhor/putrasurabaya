@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:ud_putra_kasir/core/database/local_database.dart';
+import 'package:ud_putra_kasir/core/utils/bukti_bayar_thermal.dart';
 
 /// [GPS-CAMERA] Absen kunjungan salesman. Tanpa radius: jarak
 /// berapa pun diterima. Kamera langsung, bukan galeri. Fake GPS
@@ -258,6 +259,24 @@ Future<KunjunganAbsenData?> absenKunjunganGps(
     catatan: Value(catatan),
   );
   await db.into(db.kunjunganAbsens).insert(row);
+  // [LOG-AKTIVITAS] Absen GPS + kunjungan selesai ke LOG AUDIT.
+  await db.auditLogDao.catat(
+    userId: user.id,
+    userRole: 'salesman',
+    aksi: 'ABSEN_GPS',
+    judul: 'Salesman ${user.name} absen GPS ${toko.name}',
+    deskripsi:
+        '${formatWaktuLengkap(waktuGps)} · $alamat · ${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}',
+    referensi: id,
+  );
+  await db.auditLogDao.catat(
+    userId: user.id,
+    userRole: 'salesman',
+    aksi: 'KUNJUNGAN_SELESAI',
+    judul: 'Kunjungan selesai ${toko.name}',
+    deskripsi: 'Salesman ${user.name} · ${formatWaktuLengkap(waktuGps)}',
+    referensi: id,
+  );
   return (db.select(db.kunjunganAbsens)..where((t) => t.id.equals(id)))
       .getSingle();
 }
