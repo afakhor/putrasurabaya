@@ -13,6 +13,7 @@ import 'stock/mutasi_stock_page.dart';
 import 'stock/opname_lengkap_page.dart';
 import 'product/product_page.dart';
 import 'reports/cermin_laba_page.dart'; // [CERMIN-LABA]
+import 'reports/akuntansi_page.dart'; // [GRAFT-SEKAWAN]
 
 /// Shortcut Bos: 1 Input Invoice, 2 Input Pembayaran (dipertahankan),
 /// 3 Mutasi Stok, 4 Stok Opname, 5 Jatuh Tempo, 6 Master Barang,
@@ -103,6 +104,13 @@ class _ShortcutPageState extends ConsumerState<ShortcutPage> {
           aTitle: 'Cermin Laba', aDesc: 'Hari Ini Live + Rekap Periode', aIcon: Icons.analytics_rounded, onATap: () => _push(context, const CerminLabaPage()),
           bTitle: 'Tutup Buku Final', bDesc: 'History + kunci periode', bIcon: Icons.lock_rounded, onBTap: () => _push(context, const CerminLabaPage(initialTab: 2)),
           dataWidget: StreamBuilder(stream: db.dashboardDao.watchFinanceSummary(), builder: (_, s){ final d=s.data; if(d==null) return const Text('Memuat...', style: TextStyle(fontSize: 9)); return Row(children: [Expanded(child: _miniStat(fmt.format(d.omsetHariIni), 'Omset Hari Ini', Colors.blue)), const SizedBox(width: 6), Expanded(child: _miniStat(fmt.format(d.labaKotorHariIni), 'Laba Kotor Hari Ini', d.labaKotorHariIni>=0?Colors.green:Colors.red))]); }),
+        )),
+        Card(child: ListTile(
+          leading: const Icon(Icons.account_balance_rounded, color: Colors.brown),
+          title: const Text('Akuntansi', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          subtitle: const Text('Jurnal, neraca, peringatan', style: TextStyle(fontSize: 10)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _push(context, const AkuntansiPage()),
         )),
         const SizedBox(height: 80),
       ]),

@@ -178,6 +178,21 @@ class LocalDatabase extends _$LocalDatabase {
             'Harga ${prod.name} di bawah BEP ${bep.round()}, simpan ditolak');
       }
     }
+    // [GRAFT-SEKAWAN] Limit kredit customer ditegakkan: plafon 0 = bebas.
+    if (dataTransaksi.remainingDebt.value > 0 &&
+        dataTransaksi.customerId.value != null) {
+      final cust = await (select(customers)
+            ..where((t) => t.id.equals(dataTransaksi.customerId.value!)))
+          .getSingleOrNull();
+      if (cust != null &&
+          cust.plafonHutang > 0 &&
+          cust.sisaHutang + dataTransaksi.remainingDebt.value >
+              cust.plafonHutang) {
+        throw Exception(
+            'Limit kredit ${cust.name} terlampaui: plafon ${cust.plafonHutang.round()}, '
+            'sisa hutang ${cust.sisaHutang.round()}, simpan ditolak');
+      }
+    }
     await transaction(() async {
       // [STOK-TIDAK-MINUS] Kecukupan semua baris (digabung per
       // barang) dicek sebelum mutasi apa pun; stok hasil penjualan

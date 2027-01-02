@@ -7,6 +7,7 @@ import '../tables/product_table.dart';
 import '../tables/category_table.dart';
 import '../tables/purchase_table.dart';
 import '../tables/closing_book_table.dart';
+import '../../utils/akuntansi_sekawan.dart';
 
 part 'report_dao.g.dart';
 
@@ -138,6 +139,74 @@ class ReportDao extends DatabaseAccessor<LocalDatabase> with _$ReportDaoMixin {
       categoryMap[cat.id]={'name':cat.name,'color':cat.colorHex,'omset':catOmset,'hpp':catHpp,'laba':catOmset-catHpp,'qty':catItems.fold<double>(0,(p,e)=> p+e.quantity),'stockVal':catStockVal,'barangCount':catProducts.length};
     }
     return {'omset':omset,'hpp':hpp,'totalBeli':totalBeli,'biaya':biaya,'labaKotor':labaKotor,'labaBersih':labaBersih,'stockAkhir':allProducts.fold<double>(0,(p,e)=> p+(e.stock*e.buyPrice)),'piutang':allReceivables.fold<double>(0,(p,e)=> p+e.remainingAmount),'hutang':allPayables.fold<double>(0,(p,e)=> p+e.remainingAmount),'transCount':trans.length,'categoryMap':categoryMap,'topCategory':categoryMap.entries.isEmpty?null:categoryMap.entries.reduce((a,b)=> (a.value['laba'] as double)>(b.value['laba'] as double)?a:b),'worstCategory':categoryMap.entries.isEmpty?null:categoryMap.entries.reduce((a,b)=> (a.value['laba'] as double)<(b.value['laba'] as double)?a:b)};
+  }
+
+
+  // [GRAFT-SEKAWAN] Jurnal otomatis dari transaksi, pembelian, biaya.
+  Future<List<BarisJurnal>> getJurnal() async {
+    final j = <BarisJurnal>[];
+    final trans = await (select(transactions)
+          ..where((t) => t.status.isNotIn(['CANCELLED', 'VOID', 'Batal', 'void'])))
+        .get();
+    final items = await select(transactionItems).get();
+    final hppPerTx = <String, double>{};
+    for (final i in items) {
+      hppPerTx[i.transactionId] = (hppPerTx[i.transactionId] ?? 0) +
+          i.buyPriceAtTransaction * i.quantity * i.conversionFactor;
+    }
+    for (final t in trans) {
+      j.addAll(jurnalPenjualan(t.date, 'Jual ${t.invoiceNo}', t.grandTotal,
+          t.grandTotal - t.remainingDebt, hppPerTx[t.id] ?? 0));
+    }
+    for (final p in await select(purchases).get()) {
+      j.addAll(jurnalPembelian(
+          p.date, 'Beli ${p.invoiceNo}', p.totalAmount, p.paidAmount));
+    }
+    for (final e in await select(expenses).get()) {
+      j.addAll(jurnalBiaya(e.date, e.title, e.amount));
+    }
+    j.sort((a, b) => b.tanggal.compareTo(a.tanggal));
+    return j;
+  }
+
+  Future<Map<String, double>> getNeraca() async {
+    final prods = await select(products).get();
+    final stok = prods.fold<double>(0, (a, e) => a + e.stock * e.buyPrice);
+    final piutang = (await select(receivables).get())
+        .fold<double>(0, (a, e) => a + e.remainingAmount);
+    final hutang = (await select(payables).get())
+        .fold<double>(0, (a, e) => a + e.remainingAmount);
+    final kas = bukuBesar(await getJurnal())['Kas'] ?? 0;
+    return neraca(kas: kas, piutang: piutang, persediaan: stok, hutang: hutang);
+  }
+
+  Future<List<String>> getPeringatan() async {
+    final w = <String>[];
+    for (final p in await select(products).get()) {
+      if (p.stock <= 0) {
+        w.add('Stok habis: ${p.name}');
+      } else if (p.minStock > 0 && p.stock <= p.minStock) {
+        w.add('Reorder: ${p.name} sisa ${p.stock} ${p.unit}');
+      }
+    }
+    final batas = DateTime.now().add(const Duration(days: 7));
+    for (final r in await select(receivables).get()) {
+      if (r.remainingAmount > 0 &&
+          r.dueDate != null &&
+          r.dueDate!.isBefore(batas)) {
+        w.add('Tagih ${r.customerName}: jatuh tempo '
+            '${r.dueDate!.day}/${r.dueDate!.month}');
+      }
+    }
+    for (final p in await select(payables).get()) {
+      if (p.remainingAmount > 0 &&
+          p.dueDate != null &&
+          p.dueDate!.isBefore(batas)) {
+        w.add('Bayar supplier: jatuh tempo '
+            '${p.dueDate!.day}/${p.dueDate!.month}');
+      }
+    }
+    return w;
   }
 
   // [CERMIN-LABA] Kunci snapshot sekali per periode; tumpang tindih
